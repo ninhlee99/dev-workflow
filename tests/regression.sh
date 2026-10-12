@@ -207,5 +207,25 @@ else
   bad "clarify-check dispatches all four ticket types"
 fi
 
+# Installed commands must load their skill: "Invoke `skills/x`" can't, since
+# the command shadows the skill of the same name.
+CMD_TMP="$(mktemp -d)"
+(
+  source <(sed -n '/^install_colon_commands()/,/^}/p' "$ROOT/install.sh")
+  PLUGIN_DIR="$ROOT"
+  install_colon_commands "$CMD_TMP" test >/dev/null
+)
+if ! grep -l 'Invoke `skills/' "$CMD_TMP"/*.md >/dev/null 2>&1 &&
+   grep -q "$ROOT/skills/status/SKILL.md" "$CMD_TMP/dev-workflow:status.md"; then
+  ok "installed commands point at their SKILL.md"
+else
+  bad "installed commands point at their SKILL.md"
+fi
+for f in "$CMD_TMP"/*.md; do
+  skill="$(grep -oE 'skills/[A-Za-z0-9_-]+/SKILL.md' "$f" | head -1)"
+  [[ -z "$skill" || -f "$ROOT/$skill" ]] || bad "$(basename "$f") points at missing $skill"
+done
+rm -rf "$CMD_TMP"
+
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

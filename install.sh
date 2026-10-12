@@ -130,7 +130,11 @@ install_colon_commands() {
   shopt -s nullglob
   for src in "$PLUGIN_DIR"/commands/dev-workflow.md "$PLUGIN_DIR"/commands/dev-workflow:*.md; do
     [[ -f "$src" ]] || continue
-    cp "$src" "$dest/$(basename "$src")"
+    # A command and its skill share the name dev-workflow:<stage>, so the
+    # Skill tool resolves to the command and "Invoke `skills/<stage>`" can
+    # never load the skill. Point the installed copy at the skill file.
+    sed -E 's#Invoke `skills/([A-Za-z0-9_-]+)`\.?#Read `'"$PLUGIN_DIR"'/skills/\1/SKILL.md` with the Read tool and follow it; read every file it names relative to `'"$PLUGIN_DIR"'/skills/\1/` (e.g. `references/x.md` is `'"$PLUGIN_DIR"'/skills/\1/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `'"$PLUGIN_DIR"'`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN='"$PLUGIN_DIR"' '"$PLUGIN_DIR"'/bin/check-workspace.sh`.#' \
+      "$src" > "$dest/$(basename "$src")"
     echo "  [$label] $(basename "$src")"
   done
   for f in "$dest"/dev-workflow-*.md; do
