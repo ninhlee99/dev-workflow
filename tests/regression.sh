@@ -1858,7 +1858,7 @@ r7_ask "R38 a thousand add paths are still scanned" "git add $many_paths new.js 
 printf 'k=%s\n' "$key" >"$R7/repo/other.js"
 r7_quiet "R39 many paths do not widen the scan to files left out" "git add $many_paths && git commit -m x" "git add -u $many_paths && git commit -m x"
 rm "$R7/repo/new.js" "$R7/repo/other.js"
-tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=19; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
+tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=17; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
 [[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
 git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
 r7_ask "R40 an exclude from one add does not hide a later add" "git add -A -- . ':!app.js' && git commit -m a && git add app.js && git commit -m b" "git add -A -- . ':(exclude)app.js'; git add app.js; git commit -m b"
@@ -1872,6 +1872,8 @@ for shape in "git add $many_paths ':!zz' && git commit -m x" "git add ':!zz'; $(
   SECONDS=0; out="$(r7_hook "$shape")"
   [[ "$out" == *'"ask"'* && "$SECONDS" -lt 22 ]] && ok "R42 a slow pathspec list asks inside the hook timeout" || bad "R42 slow pathspec list: ${SECONDS}s ${out:0:60}"
 done
+el="$(bash -c 'source "$1"; sleep() { command sleep 0.6; }; slow() { command sleep 20; }; SECONDS=0; dw_run_bounded 2 slow; echo "$? $SECONDS"' _ "$ROOT/bin/lib/bounded.sh" 2>/dev/null || true)"
+[[ "${el%% *}" == 124 && "${el##* }" -le 4 ]] && ok "R43 the time limit holds when each poll is slow" || bad "R43 time limit by wall clock: rc/seconds=$el"
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"

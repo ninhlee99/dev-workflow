@@ -424,7 +424,7 @@ _is_trivial_p2() {
 
 # Seconds a bounded step may take without the whole hook passing its 25s host timeout.
 _time_left() {
-  local left=$((22 - SECONDS))
+  local left=$((20 - SECONDS))
   [[ "$left" -lt "$1" ]] || left="$1"
   [[ "$left" -gt 0 ]] || left=1
   printf '%s' "$left"
