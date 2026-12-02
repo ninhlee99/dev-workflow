@@ -1868,10 +1868,12 @@ for ex in ':/!app.js' ':(top,exclude)app.js' ':(glob,exclude)app.js' ':(icase,ex
   r7_ask "R41 exclude spelling $ex does not hide a later add" "git add -A -- . '$ex' && git commit -m a && git add app.js && git commit -m b"
 done
 git -C "$R7/repo" checkout -q app.js
-for shape in "git add $many_paths ':!zz' && git commit -m x" "git add ':!zz'; $(printf 'git add f%s; ' $(seq 1 1500))git commit -m x"; do
+printf 'k=%s\n' "$key" >"$R7/repo/new.js"
+for shape in "git add $many_paths new.js ':!zz' && git commit -m x" "git add ':!zz'; git add new.js; $(printf 'git add f%s; ' $(seq 1 1500))git commit -m x"; do
   SECONDS=0; out="$(r7_hook "$shape")"
   [[ "$out" == *'"ask"'* && "$SECONDS" -lt 22 ]] && ok "R42 a slow pathspec list asks inside the hook timeout" || bad "R42 slow pathspec list: ${SECONDS}s ${out:0:60}"
 done
+rm "$R7/repo/new.js"
 el="$(bash -c 'source "$1"; sleep() { command sleep 0.6; }; slow() { command sleep 20; }; SECONDS=0; dw_run_bounded 2 slow; echo "$? $SECONDS"' _ "$ROOT/bin/lib/bounded.sh" 2>/dev/null || true)"
 [[ "${el%% *}" == 124 && "${el##* }" -le 4 ]] && ok "R43 the time limit holds when each poll is slow" || bad "R43 time limit by wall clock: rc/seconds=$el"
 rm -rf "$R7"
