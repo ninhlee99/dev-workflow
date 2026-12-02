@@ -50,6 +50,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Trimmed the instruction text read on every ticket by about 40%, with no rules removed:
+  `references/ba-integrity.md` 341 → 195 lines, `skills/clarify/SKILL.md` 130 → 77 (the claim
+  example moved to `references/clarify-check.md`), and `skills/start/SKILL.md` 220 → 150.
+  `:start` now loads each reference only in the step that uses it.
 - Renamed `:conflict` stage to `:clarify` (same G2/G5 role — surface spec-vs-code
   questions and record decisions). Worklog artifact filenames also renamed
   (`03-conflict-*.md` → `03-clarify-*.md`).

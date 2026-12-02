@@ -28,6 +28,15 @@ Steps:
    `UNCLEAR`. Before `MATCH`, identify an independent intent source. No independent source for a
    non-trivial behavior claim means `UNCLEAR — code-as-baseline only`, unless the authorized project
    norm explicitly selected code as baseline and that decision is quoted.
+   What a claim looks like:
+
+   ```
+   Spec says: "When a company deletes a job, related applications are hidden too."
+   Claim: "Application status flips to :hidden when its Job is deleted."
+   Code found: app/operations/companies/job_delete.rb:18 — deletes Job only
+               (sets deleted_at), does not touch Application at all.
+   Classify: NO — spec asks for new behavior, current code doesn't do it.
+   ```
 3) write all claims to `03-clarify-report.md` with source AC, proposal, decision, owner, date.
    Include claims nobody asked about if you found a real documented-vs-actual mismatch or an
    old-spec-vs-new-spec conflict while doing step 2 — do not limit claims to what the reporter
