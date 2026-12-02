@@ -1164,5 +1164,61 @@ find "$demo_wl/G8-SHA" -name '*.bak' -delete
 assert_failure_output "G8 rejects a Commit SHA with trailing text" \
   'Commit SHA missing/invalid' "$CHECK" G8-SHA --project demo --min G8
 
+# 19. Priority-3 guards: diff-hygiene test integrity, per-ticket telemetry, negative control.
+dh_repo="$tmp_root/dh-repo"
+mkdir -p "$dh_repo/tests/unit"
+git -C "$dh_repo" init -q
+printf 'it("a", () => { expect(1).toBe(1) });\nit("b", () => { expect(2).toBe(2) });\n' >"$dh_repo/tests/unit/a.test.js"
+printf 'notes\n' >"$dh_repo/README.md"
+git -C "$dh_repo" add -A
+git -C "$dh_repo" -c user.email=t@example.com -c user.name=t commit -q -m init
+dh_case() { printf '%s\n' "$2" >"$dh_repo/tests/unit/a.test.js"; }
+dh_case x 'it.only("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+assert_failure_output "diff-hygiene catches .only inside a nested tests/ directory" 'focused-test' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+dh_case x 'it.skip("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+assert_failure_output "diff-hygiene fails a newly skipped test" 'skipped-test' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => {});'
+assert_output "diff-hygiene warns on a net removed assertion" 'PASS' "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+grep -q 'removed-assertion' /tmp/dev-workflow-test.err && ok "diff-hygiene names the removed assertion" || bad "diff-hygiene names the removed assertion"
+assert_failure_output "diff-hygiene --strict fails a net removed assertion" 'removed-assertion' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+dh_case x 'it("a", () => { expect(3).toBe(3) });
+it("b", () => { expect(2).toBe(2) });'
+assert_success "diff-hygiene --strict allows an edited (not removed) assertion" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });
+// @ts-ignore'
+assert_failure_output "diff-hygiene --strict fails a new @ts-ignore" 'suppression' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+git -C "$dh_repo" checkout -q -- tests/unit/a.test.js
+printf 'Avoid @ts-ignore and it.skip( in docs examples\n' >>"$dh_repo/README.md"
+assert_success "diff-hygiene --strict ignores patterns quoted in markdown" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+
+exp_one="$tmp_root/exp-one-ticket"
+mkdir -p "$exp_one"
+for t in T9 T9 T8; do
+  DEV_WORKFLOW_EXPERIENCE_DIR="$exp_one" "$ROOT/bin/experience-log.sh" record --kind fix_loop --project p1 --ticket "$t" --pattern loop
+done
+assert_output "experience-log summary --ticket counts only that ticket" '^2[[:space:]]+1[[:space:]]+1[[:space:]]+fix_loop' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$exp_one" "$ROOT/bin/experience-log.sh" summary --ticket T9
+
+mt_neg="$tmp_root/mt-negctl"
+mkdir -p "$mt_neg"
+awk '/GREEN result:/ { print; print "- **Negative control:** <guard removed -> RED -> restored -> GREEN>"; next } { print }' \
+  "$mt_res_dir/MT-001.md" >"$mt_neg/MT-001.md"
+assert_failure_output "mini-task verify rejects a placeholder Negative control" 'Negative control' \
+  "$ROOT/bin/mini-task.sh" verify "$mt_neg/MT-001.md"
+awk '/GREEN result:/ { print; print "- **Negative control:** removed tenant guard -> RED (403 expected, got 200) -> restored -> GREEN"; next } { print }' \
+  "$mt_res_dir/MT-001.md" >"$mt_neg/MT-001.md"
+assert_success "mini-task verify accepts a recorded Negative control" \
+  "$ROOT/bin/mini-task.sh" verify "$mt_neg/MT-001.md"
+
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

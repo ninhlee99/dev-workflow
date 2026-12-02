@@ -19,3 +19,4 @@ Verify each applicable row and fold findings into `02b-security.md`:
 - **Mass-assignment & input bounds:** explicit strong-params/schema allowlist; numeric/length/enum bounds checked server-side.
 - **Secrets & PII:** no tokens/credentials/PII in logs, error responses, URLs, or client bundles; mask sensitive outputs.
 - **Replay & state safety:** idempotency/CSRF/rate-limit/transaction locks on money, quota, or state transitions.
+- **Session & redirects:** rotate session/token on login and privilege change; `HttpOnly`/`Secure`/`SameSite` cookies; no open redirect from `next`/`return_to`; CORS allowlist (never `*` with credentials).

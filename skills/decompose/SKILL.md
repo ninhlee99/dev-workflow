@@ -101,6 +101,11 @@ once, shared with `skills/start/SKILL.md`; do not restate either here.
    Contents: child ticket table (name, Type, Risk estimate, depends-on,
    status — updates as children progress), the epic-level questions and their
    answers with `Source: user-message`, and the split rationale.
+   Add an **ownership matrix** (`| Table / route / queue / event | Owning child | Readers |`):
+   exactly one child owns each DB table's migrations, each route, each queue/event schema; two
+   owners for one row is a split defect to fix before any child starts. Wave 1 ends with a
+   **contract-freeze check** — a recorded command (typecheck, schema/OpenAPI validation, migration
+   `up` → `down` → `up`) that must exit 0 before any Wave 2 child opens a worklog.
 
 7. **Cross-check the dependency graph with a duplicate-scan before handing
    off**, once `blocks`/`blocked by` edges from step 2 are on paper — apply

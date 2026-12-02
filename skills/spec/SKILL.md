@@ -48,12 +48,15 @@ requirement. Reporter wording is `DOCUMENTED`, not independently verified, unles
 analyst inference remains `INFERRED`.
 Set **Risk** per `references/risk.md` and header flags (`Touches UI?`, `Touches DB/Schema?`, `Breaking API?`).
 Use `bin/worklog-init.sh <Ticket_ID> --type ... --risk ... --ui ...` to initialize missing worklog files fast.
-If `Touches DB/Schema = Yes` or `Breaking API = Yes`, record expand-contract / zero-downtime deploy constraints (old-code compat, lock-free index, batch backfill) in `## Non-functional & API contract oracle` before `:plan`.
-If P0: create `02b-security.md` from template (`references/security.md`) and apply its OWASP checklist.
-
-If an external `security-review` skill is installed, also invoke it against the pending/planned
-changes for broader coverage on top of `02b-security.md` — it is optional and does not replace
-the template or `references/security.md`. Fold any findings into `02b-security.md`.
+If `Touches DB/Schema = Yes` or `Breaking API = Yes`, fill in `## Non-functional & API contract oracle`
+before `:plan`: expand-contract / zero-downtime constraints (old-code compat, lock-free index, batch
+backfill), **legacy rows** (how existing rows with `NULL`/old enum values behave after the change)
+and **cache / search-index invalidation** (which keys or indexes must be purged or reindexed).
+APIs, webhooks, and jobs need a **concrete contract example** — one real payload or type, the
+idempotency key, and the timeout/retry policy — not a prose description.
+If P0: create `02b-security.md` from template and tick its built-in OWASP baseline
+(`references/security.md`) — that baseline is the required bar on every machine. An external
+`security-review` skill, if installed, is extra coverage only; fold its findings into `02b-security.md`.
 Fill Scenario AC + NEG/PERM/EDGE (+ UI if needed). When touching APIs, webhooks, background
 jobs, or state transitions (`Touches UI = No` or full-stack), fill `## Non-functional & API contract
 oracle` (status code, response/event schema, idempotency/double-submit, pagination/timeout bounds,

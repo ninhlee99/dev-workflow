@@ -30,6 +30,7 @@ A row claiming PASS with an empty Test path is worse than one honestly marked MI
 - **Why RED proves the missing behavior:** …
 - **Command:** `bundle exec rspec …` / `npm test …`
 - **GREEN result:** ☐ PASS ☐ FAIL — (paste summary)
+- **Negative control (P0/P1):** guard removed → `<test>` RED (`<reason>`) → restored → GREEN, or N/A (P2)
 - **Notes:** …
 
 ## Coverage map (claim / AC ↔ test)

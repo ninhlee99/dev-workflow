@@ -15,9 +15,12 @@ Apply `references/skill-quality.md`; filenames and logs count only when tied to 
 Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 1. Refuse if `06-review-qa.md` still has P0/P1 Status=`OPEN` — run `/dev-workflow:fix` first. Never patch production code inside `:test`; if a test fails, stop and route to `:fix` or `:build`.
-2. Ensure tracked/untracked repo changes are committed cleanly (under `--strict`, dirty files fail SHA verification), then fill `06b-test-evidence.md` (output + SHA + CI URL or junit path).
+2. Commit any remaining changes (including `:fix` work that `:review` has re-verified) cleanly — under `--strict`, dirty files fail SHA verification — then sync **Commit SHA** in `05-impl-log.md` to `git rev-parse HEAD` and fill `06b-test-evidence.md` (output + SHA + CI URL or junit path).
 3. Run `bin/diff-hygiene.sh` + static checks (`typecheck` / `lint` / `build`) + security/dependency/secret check (if configured in repo, e.g. `npm audit`, `brakeman`, `gitleaks`, or diff secret scan) + regression suite + AC tests covering **Valid**, **Invalid/Error**, **Boundary/Edge**, and **Security** cases (`injection`, `authz`, `input bounds`, `leak`), logging every executed command with `Exit = 0`.
-4. If `Touches UI = Yes`: run any E2E/browser suite configured in `PROJECT.md` / repo (mandatory when present, not optional) or headless browser smoke check (Playwright / `webapp-evidence` / `orca` browser) to verify `QA handoff` oracles live across desktop + mobile viewports (Happy + error state, zero `console.error`/uncaught `pageerror`, no unexpected network >= 400), recording verified screenshot/recording file paths in `## Screenshots / recordings`.
+   **Production parity:** the ledger must include the production build/bundle (`build`, SSR/bundler
+   errors only appear there) and `typecheck`; with a DB migration, also migration `up` → `down` →
+   `up` on the test DB. Record each in `## Production parity`.
+4. If `Touches UI = Yes`: run any E2E/browser suite configured in `PROJECT.md` / repo (mandatory when present) or a headless smoke check (Playwright / `webapp-evidence` / `orca` browser) verifying the `QA handoff` oracles at **1280px and 375px**: Happy + error state, `console.error` = 0, uncaught `pageerror` = 0, unexpected network ≥ 400 = 0, plus a **negative auth check** (signed-out and wrong-role user opening the URL directly). Record screenshot/recording paths in `## Screenshots / recordings`.
 5. Prefer real junit/xml path (non-empty, `tests > 0`) so `--strict` can parse failures=0.
 6. Run `/dev-workflow:check <Ticket> [slug] G8` (add `--strict` before merge path).
 7. Zero failing tests required across all ledger rows.

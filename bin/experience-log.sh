@@ -2,9 +2,10 @@
 # experience-log.sh — Harness² Experience Store & context-budget guard (pure Bash/awk).
 # Usage:
 #   experience-log.sh record --kind <kind> [--project <slug>] [--ticket <id>] [--pattern <tag>] [--gap <text>] [--evidence <path>]
-#   experience-log.sh summary [--min-count N] [--min-tickets N] [--json]
+#   experience-log.sh summary [--min-count N] [--min-tickets N] [--ticket <id>] [--json]
 #     --min-count   total events per pattern
 #     --min-tickets distinct tickets OR distinct projects per pattern (recurrence rule)
+#     --ticket      only events of one ticket (per-ticket loop cost for :status)
 #   experience-log.sh budget [--strict]
 set -euo pipefail
 
@@ -56,11 +57,12 @@ cmd_record() {
 }
 
 cmd_summary() {
-  local min_count=1 min_tickets=0 json=0
+  local min_count=1 min_tickets=0 only_ticket="" json=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --min-count) min_count="${2:-1}"; shift 2 ;;
       --min-tickets) min_tickets="${2:-0}"; shift 2 ;;
+      --ticket) only_ticket="${2:-}"; shift 2 ;;
       --json) json=1; shift ;;
       *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
@@ -78,7 +80,10 @@ cmd_summary() {
 
   local rows total
   total="$(wc -l < "$f" | tr -d ' ')"
-  rows="$(awk -v min_c="$min_count" -v min_t="$min_tickets" '
+  if [[ -n "$only_ticket" ]]; then
+    total="$(grep -cF "\"ticket\":$(_dw_json_escape "$only_ticket")" "$f" || true)"
+  fi
+  rows="$(awk -v min_c="$min_count" -v min_t="$min_tickets" -v want_tk="$only_ticket" '
     function getf(line, key,    pat, s, val, idx, c, nxt) {
       pat = "\"" key "\":\""
       idx = index(line, pat)
@@ -112,6 +117,7 @@ cmd_summary() {
       gp = getf($0, "gap")
       ev = getf($0, "evidence")
       if (k == "" || p == "") next
+      if (want_tk != "" && tk != want_tk) next
       key = k "\034" p
       cnt[key]++
       if (pr != "" && !seen_pr[key SUBSEP pr]++) pr_cnt[key]++

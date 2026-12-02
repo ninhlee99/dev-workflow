@@ -38,7 +38,7 @@ that doesn't meet the exception or where the user chose full AUDIT anyway.
 1. When the host supports subagents, prefer running C1–C8 cross-checking in an **isolated subagent / fresh context** reading only `references/audit.md` and `02-spec.md` through `07-ship.md` (no build/review conversation bias).
 2. Read `references/audit.md` in full — 8 coherence pairs (C1–C8), verdict rules, anti-patterns.
 3. Load `02-spec.md` through `07-ship.md` for the ticket.
-4. For each pair, quote both sides verbatim before judging (`COHERENT`/`INCOHERENT`). No quote → no verdict. For C2–C4, inspect the named assertion/result; topical filename similarity is insufficient. For absent triggers (`C5` when `Has migration? No`, `C6` when `Flag name: N/A`, `C8` when zero findings triaged), tick `☑ N/A` with a concrete `**REASON:**` (≥8 chars) — no fake quote pairs required.
+4. For each pair, quote both sides verbatim before judging (`COHERENT`/`INCOHERENT`). No quote → no verdict. For C2–C4, inspect the named assertion/result; topical filename similarity is insufficient. For C3, run `git diff --name-only <base>..HEAD` and check every Coverage-map `Test path` is in it; a path that isn't needs a quoted assertion proving it already covers the new AC, or C3 is INCOHERENT. For absent triggers (`C5` when `Has migration? No`, `C6` when `Flag name: N/A`, `C8` when zero findings triaged), tick `☑ N/A` with a concrete `**REASON:**` (≥8 chars) — no fake quote pairs required.
 5. Fill `templates/08-semantic-audit.md` → worklog `08-semantic-audit.md`. Every pair's verdict and
    reasoning go in that pair's `**VERDICT:**`/`**REASON:**` bullet lines specifically — not the
    quoted-evidence table above them. The template shows the exact required bullet headers; use them

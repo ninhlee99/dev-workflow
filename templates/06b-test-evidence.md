@@ -37,6 +37,15 @@ One row per distinct command in `04-plan.md` and PASS command in `05-impl-log.md
 |---|---|---|---|
 | AC-01 | | | |
 
+## Production parity
+
+| Check | Command | Exit |
+|---|---|---|
+| Production build / bundle | `…` | ☐ 0 ☐ N/A (no build step) |
+| Typecheck | `…` | ☐ 0 ☐ N/A |
+| Migration up → down → up *(if migration)* | `…` | ☐ 0 ☐ N/A (no migration) |
+| UI: 1280px + 375px, console.error 0, pageerror 0, network ≥400 0, negative auth *(if UI)* | `…` | ☐ 0 ☐ N/A (no UI) |
+
 ## Screenshots / recordings
 
 List paths or embed inline for any UI-touching AC. Leave N/A if no UI.

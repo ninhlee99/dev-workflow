@@ -23,7 +23,13 @@
 
 - **Has migration?** ☐ Yes ☐ No
 - **Backward compatible / expand-contract?** ☐ Yes ☐ No ☐ N/A
+- **Lock guard (if migration):** `lock_timeout` / `statement_timeout` set for large `ALTER TABLE`; indexes built `CONCURRENTLY` (or engine equivalent); backfill batched — or N/A
 - **Notes:** …
+
+### Env / config parity
+
+- **New or changed env vars / config keys:** … (or N/A — none read)
+- **Declared in `.env.example` / CI / infra (each environment)?** ☐ Yes ☐ N/A
 
 ### Feature flag / dark launch
 

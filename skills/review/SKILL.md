@@ -20,7 +20,8 @@ Verify implementation against requirements **and** review the actual code change
 
 Act as a **neutral human reviewer**, not the author. When the host supports subagents and review
 follows `:build` in the same session, run review in an **isolated subagent / fresh context** given
-only `02-spec.md`, `03-clarify-report.md`, and `git diff` — record `Reviewer mode: isolated-subagent | inline-self` in `06-review-qa.md`.
+only `02-spec.md`, `03-clarify-report.md`, `04-plan.md`, `05-impl-log.md`, `02b-security.md` (P0),
+and `git diff` — record `Reviewer mode: isolated-subagent | inline-self` in `06-review-qa.md`.
 Read `references/code-review.md` and `references/agent-guardrails.md` first (including DB migration/transaction-I/O safety, IDOR/tenant scoping, frontend async/a11y/rollback pitfalls, 5-pillar invariant fidelity, Valid/Invalid/Edge/Security case completeness, and test assertion authenticity).
 Judge from the **diff + call sites**, not from guessed framework syntax or “usual” patterns.
 Every finding needs `path:line` (or hunk) + concrete fix proposal.
@@ -36,7 +37,7 @@ Every finding needs `path:line` (or hunk) + concrete fix proposal.
    ever ran on this P1 ticket"`) and do not let the review read as routine just because the diff
    itself looks clean. For Risk=P2 note it but do not block on it alone.
 2. Collect change set (`git diff` base…HEAD or files listed in impl log). No diff → FAIL review; do not invent.
-3. Hunt defect classes per `code-review.md`: **500**, **missing**, **injection**, **case** (downcase/upcase/normalize), **other**. Fill class rows even if `none`.
+3. Hunt defect classes per `code-review.md`: **500**, **missing**, **injection**, **case** (downcase/upcase/normalize), **other** — including §6 production traps. Run `bin/diff-hygiene.sh --range <base>..HEAD` first; an unjustified skipped test, net removed assertion, or new type/lint suppression is a finding. Fill class rows even if `none`.
 
    If the diff touches code with a finding already `DEFERRED` on a **different** ticket's
    `06c-fix-log.md` for the same defect, do not re-raise it here as a new finding — note in this

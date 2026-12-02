@@ -57,6 +57,9 @@ One AC per row. Format:
 | Idempotency / concurrency | | ☐ N/A |
 | Bounds / pagination / timeout | | ☐ N/A |
 | Zero-downtime DB / backfill *(if DB)* | | ☐ N/A |
+| Legacy rows (`NULL` / old enum / missing relation) *(if DB)* | | ☐ N/A |
+| Cache / search-index invalidation | | ☐ N/A |
+| Concrete contract example (payload or type + idempotency key + timeout/retry) *(API/webhook/job)* | | ☐ N/A |
 | Observability / PII audit | | ☐ N/A |
 
 ## QA handoff — testable oracle (required if Touches UI = Yes)

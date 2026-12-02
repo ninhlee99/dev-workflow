@@ -274,7 +274,7 @@ cmd_verify() {
   local file="${1:-}"
   [[ -n "$file" && -f "$file" ]] || { echo "FAIL: missing mini-task packet: $file" >&2; return 1; }
   local fails=0
-  local tid wave tier files test_path ac inv tmatrix seccheck red_cmd red_res why_red green_cmd green_res verdict
+  local tid wave tier files test_path ac inv tmatrix seccheck red_cmd red_res why_red green_cmd green_res negctl verdict
   local rev_agent rev_tier rev_diff rev_findings rev_verdict
   tid="$(_field_val "$file" "Task ID")"
   wave="$(_field_val "$file" "Wave")"
@@ -290,6 +290,7 @@ cmd_verify() {
   why_red="$(_field_val "$file" "Why RED proves")"
   green_cmd="$(_field_val "$file" "GREEN command")"
   green_res="$(_field_val "$file" "GREEN result")"
+  negctl="$(_field_val "$file" "Negative control")"
   rev_agent="$(_field_val "$file" "Reviewer agent")"
   rev_tier="$(_field_val "$file" "Reviewer tier")"
   rev_diff="$(_field_val "$file" "Reviewed diff")"
@@ -336,6 +337,11 @@ cmd_verify() {
   _placeholder "$green_cmd" && { echo "FAIL [$file]: missing GREEN command" >&2; fails=$((fails + 1)); }
   if _placeholder "$green_res" || ! _green_pass "$green_res"; then
     echo "FAIL [$file]: GREEN result must record PASS" >&2
+    fails=$((fails + 1))
+  fi
+  # Optional for older packets; once the line exists it must be filled (P0/P1 proof or N/A).
+  if grep -qiE '^[-*[:space:]]*\*{0,2}Negative control' "$file" && _placeholder "$negctl"; then
+    echo "FAIL [$file]: Negative control left as placeholder (record guard-removed RED, or N/A for P2)" >&2
     fails=$((fails + 1))
   fi
   if _placeholder "$rev_agent" || printf '%s' "$rev_agent" | grep -qiE '^(self|same|same-agent|builder)$|self-review'; then
@@ -483,7 +489,7 @@ cmd_merge() {
     fi
   fi
 
-  local f tid ac inv tmatrix seccheck files test_path green_cmd green_res red_cmd red_res why_red disc rev_agent rev_tier rev_findings rev_verdict slice_block cov_row merged=0
+  local f tid ac inv tmatrix seccheck files test_path green_cmd green_res negctl red_cmd red_res why_red disc rev_agent rev_tier rev_findings rev_verdict slice_block cov_row merged=0
   shopt -s nullglob
   for f in "$mt_dir"/*.md; do
     tid="$(_field_val "$f" "Task ID")"
@@ -498,6 +504,8 @@ cmd_merge() {
     why_red="$(_field_val "$f" "Why RED proves")"
     green_cmd="$(_field_val "$f" "GREEN command")"
     green_res="$(_field_val "$f" "GREEN result")"
+    negctl="$(_field_val "$f" "Negative control")"
+    [[ -n "$negctl" ]] || negctl="not recorded"
     rev_agent="$(_field_val "$f" "Reviewer agent")"
     rev_tier="$(_field_val "$f" "Reviewer tier")"
     rev_findings="$(_field_val "$f" "Review findings")"
@@ -526,6 +534,7 @@ cmd_merge() {
 - **Why RED proves the missing behavior:** $why_red
 - **Command:** \`$green_cmd\`
 - **GREEN result:** ☑ PASS — $green_res
+- **Negative control (P0/P1):** $negctl
 - **Peer review:** $rev_agent ($rev_tier) — $rev_verdict (findings: $rev_findings)
 EOF
 )"

@@ -5,7 +5,7 @@
 - **Updated:** [YYYY-MM-DD]
 - **Workspaces root:** `<workspaces-root>`
 - **Project home:** `~/.workspaces/<project-slug>/`
-- **Deployment profile:** ☐ web/service ☐ worker ☐ library/package ☐ mobile/desktop ☐ docs/config (inherited by `:ship`)
+- **Deployment profile:** ☐ web/service ☐ spa/static ☐ worker ☐ library/package ☐ mobile/desktop ☐ docs/config (inherited by `:ship`)
 
 ## Brief
 

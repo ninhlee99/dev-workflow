@@ -22,7 +22,9 @@ PROJECT.md, domain-knowledge/INDEX.md, worklogs/ layout, stray files, per-ticket
 marker-slug consistency) + run its summary directly, do not re-derive by hand. Also list any
 `domain-knowledge/coaching-tickets/*.md` with `Status: OPEN` (id + title) and any active
 `epic-map/*.md` progress so the user sees async items waiting. With ticket: report gate state from
-**that** worklog INDEX only (`task-isolation.md`) plus pending `mini-tasks/*.md` count if present; lead with
+**that** worklog INDEX only (`task-isolation.md`) plus pending `mini-tasks/*.md` count if present,
+and the loop cost from `bin/experience-log.sh summary --ticket <Ticket>` (`fix_loop` / `gate_fail` /
+`review_fix` counts — a ticket with 3+ is stuck; say so and suggest the upstream stage to revisit); lead with
 the phase group from `references/workflow.md` "Phase grouping" (Spec-locked/Built/Verified/Shipped),
 individual gate letters second — e.g. `Verified (G7 PASS, G8 FAIL)`, not a bare gate-letter dump.
 Suggest `:clean` if G9 PASS and user wants to free memory — `:clean` only needs G9, not `:audit`.

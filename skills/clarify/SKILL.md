@@ -39,7 +39,7 @@ evidence → full process for that claim.
 ## Ask once, in plain language — not a form to fill out
 
 First run the **multi-angle BA pass** (`references/ba-integrity.md`: user-facing / data-state /
-consumer) on every non-MATCH claim so the first question is already the sharp one. Then:
+consumer / concurrency / deletion) on every non-MATCH claim so the first question is already the sharp one. Then:
 
 1. List all non-MATCH claims as a short numbered list — one line each, sharpest question plus a
    recommended answer (the `grilling` instinct; dev-workflow installs `grilling` if missing). The

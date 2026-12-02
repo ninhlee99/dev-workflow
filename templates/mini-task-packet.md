@@ -14,6 +14,7 @@
 - **Why RED proves:** <1-line explanation why failure is behavior-specific, not syntax>
 - **GREEN command:** `<exact test command>`
 - **GREEN result:** PASS — <summary count / exit 0>
+- **Negative control:** <guard removed → RED for the stated reason → restored → GREEN> (P0/P1; `N/A` for P2)
 - **Reviewer agent:** <isolated reviewer subagent id/name — never self>
 - **Reviewer tier:** T1-LITE | T2-STD | T3-PRO (`mini-task.sh route --stage mini-review`)
 - **Reviewed diff:** `<files / hunk / commit reviewed>`

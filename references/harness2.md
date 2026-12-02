@@ -28,6 +28,7 @@ Recursive dual-loop self-improvement for `dev-workflow` without gate drift or co
      - `skills/start/SKILL.md` <= `250` lines
      - every other `skills/*/SKILL.md` <= `180` lines
      - Prefer tightening, replacing dead wording, or extracting to `references/` rather than appending bloat.
+     - Anti-regression: an applied rule that grew instruction size without lowering its pattern's `fix_loop`/`gate_fail`/`review_fix` over the next 5 tickets is proposed for rollback.
    - **7. Human Sign-Off (`Compose`):** core plugin changes MUST show exact proposed diff, eval output, and wait for human reply:
      `EVOLVE CONFIRM: <name>`
      Never invent confirmation or auto-promote unverified skill edits.

@@ -48,10 +48,10 @@ Print `project=… ticket=<id-or-adhoc-slug-or-empty>… worklog=… locale=…`
 
 **Use TDD, Anti-Drift Guardrails & Mode-Appropriate Execution (required, regardless of what's installed).**
 Read `references/parallel-dispatch.md`, `references/model-routing.md`, and `references/agent-guardrails.md`. Every task/mini-task in `04-plan.md` MUST preserve all 5 invariants (rules/scope, flow/state, business logic, sibling features, UI/UX) and never improvise around blocked contracts:
-- Run `bin/mini-task.sh route --tasks N --avg-lines L --complexity <low|med|high> --risk <P0|P1|P2>`:
-  - If `dispatch=solo-inline` (`<= 4` tasks, `<= 45` avg lines, non-P0, `complexity != high`, single-repo): run sequential TDD slices directly into `05-impl-log.md` (`**RED command + failure excerpt:**`, `**Why RED proves the missing behavior:**`, `**GREEN result:**`) and hand off to one isolated `:review` (skip per-task worker/mini-reviewer spawn tax).
-  - If `dispatch=micro-batch`: batch `2–4` tiny `<= 15`-line edits into 1 worker; record packets or `05-impl-log.md` slices.
-  - If `dispatch=parallel-workers` (`>= 5` independent tasks, `high` complexity multi-unit, `P0` multi-unit, or `>= 2` repos):
+- Run `bin/mini-task.sh route --tasks N --avg-lines L --complexity <low|med|high> --risk <P0|P1|P2>` and follow its `dispatch=` output (thresholds live in the script):
+  - If `dispatch=solo-inline`: run sequential TDD slices directly into `05-impl-log.md` (`**RED command + failure excerpt:**`, `**Why RED proves the missing behavior:**`, `**GREEN result:**`) and hand off to one isolated `:review` (skip per-task worker/mini-reviewer spawn tax).
+  - If `dispatch=micro-batch`: batch tiny edits into 1 worker; record packets or `05-impl-log.md` slices.
+  - If `dispatch=parallel-workers`:
     1. Ensure `shared-context.md` (`bin/mini-task.sh init <Ticket>`) freezes contracts, `file:line-range` targets, verified commands, and reused helpers **before** dispatching Wave 1.
     2. Spawn Builder subagents concurrently per Wave with host-appropriate model tiers (`agy`: `flash_lite`/`flash`/`pro`; `claude`: `haiku`/`sonnet`/`opus`; `codex`: `codex-mini`/`codex-standard`/`codex-high`), passing only the compact micro-brief + `shared-context.md` path.
     3. **Mandatory Per-Task Independent Peer Review (before handoff):** for every delegated task/mini-task, dispatch an **isolated Reviewer subagent** (`--stage mini-review`) reading only `shared-context.md` contracts, `Owned files` diff, and packet `RED`/`GREEN` to hunt bugs (`500`/nil, `missing`, `injection`, `case`, weak assertions). Any bug must be fixed + re-verified before `Review verdict: PASS` and `bin/mini-task.sh verify` (`<= 6`-line return).
@@ -68,8 +68,10 @@ error is not proof the validation logic exists yet.
 Also invoke the `tdd` skill for a more thorough red-green-refactor treatment (refactor-phase
 discipline, project-specific test patterns) on top of the required cycle above — it does not
 replace the required cycle. dev-workflow installs `tdd` automatically if it isn't already present.
-**Anti-mock-drift & runtime trap guards:** follow `domain-knowledge/conventions.md` if present. Mock only external boundaries (3rd-party HTTP/clock/mail) — never mock the unit under test or invent unverified FE/BE payload shapes. Before finishing, verify UTC/timezone, Decimal/integer money (never float), idempotency/DB transaction scope (no external HTTP inside open DB transactions), and UI double-submit/abort cleanup.
-Fill **Commit SHA** at the top of `05-impl-log.md` with the real commit the PASS claim is made
+**Anti-mock-drift & runtime trap guards:** follow `domain-knowledge/conventions.md` if present. Mock only external boundaries (3rd-party HTTP/clock/mail) — never mock the unit under test or invent unverified FE/BE payload shapes. Queries, scopes, and migrations are tested against the project's test DB (or an in-memory equivalent), not a mocked ORM.
+**Negative control (P0/P1, required):** after GREEN, temporarily remove or invert the new guard/condition and re-run the test — it must go RED for the stated reason; restore and re-run GREEN. Record it as `**Negative control:**` in the slice. A test that stays green with the fix removed proves nothing. Before finishing, verify UTC/timezone, Decimal/integer money (never float), idempotency/DB transaction scope (no external HTTP inside open DB transactions), and UI double-submit/abort cleanup.
+**Commit policy:** commit the verified slices, then fill **Commit SHA** (`git rev-parse HEAD`) at
+the top of `05-impl-log.md` and tick both `## Diff hygiene & static checks` boxes — the SHA is the real commit the PASS claim is made
 against (and **Multi-repo SHAs** if >1 repo touched) — required for P0/P1/`--strict`, same bar as
 G8's test evidence. A PASS recorded with no SHA, or against a stale one, is not verifiable evidence.
 Before closing G6, run `bin/diff-hygiene.sh` (zero secrets, debuggers, or `.only`/`fit`), scan `git diff` for unused imports and unrelated edits, then run the repo's `typecheck` / `lint` / `build` and impacted regression suite from `04-plan.md` / `PROJECT.md`.

@@ -51,7 +51,7 @@ quotes is not evidence, it's an opinion — do not write one.
 |---|---|---|
 | C1 | Conflict claim Proposal ↔ Decision | Decision actually resolves what Proposal asked — not a restatement, not a non-sequitur, not "confirmed" with no content |
 | C2 | Plan task AC/claim ↔ DoD/test command | The named test command would plausibly exercise the named AC's Given/When/Then — not a generic `rspec` with no path, not a command for an unrelated file |
-| C3 | Impl-log Coverage map Result=PASS ↔ AC text | The test path name/description is topically related to the AC it claims to cover (a `login_spec.rb` claiming to cover an "export CSV" AC is incoherent) |
+| C3 | Impl-log Coverage map Result=PASS ↔ AC text | The test path name/description is topically related to the AC it claims to cover (a `login_spec.rb` claiming to cover an "export CSV" AC is incoherent), **and** every `Test path` appears in `git diff --name-only <base>..HEAD` for this ticket — an unchanged test file needs a quoted assertion showing it already exercises the new AC, otherwise it is an old test copied in as cover |
 | C4 | Review AC evidence "How verified" ↔ AC Given/When/Then | The verification steps described actually correspond to the scenario, not a copy-pasted generic phrase repeated across unrelated AC rows |
 | C5 | Ship Migration section ↔ Ship Rollback section | If Migration = Yes, Rollback steps must address undoing that specific migration (schema revert / backfill note), not a generic "revert commit" that would leave the DB in a broken half-migrated state |
 | C6 | Ship Feature flag ↔ Ship Rollout plan | If a flag exists, rollout plan should reference using it (gradual enable) — a flag declared but rollout plan ignoring it entirely is a contradiction worth flagging |

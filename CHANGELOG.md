@@ -47,9 +47,45 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   output instead of restating thresholds, and passes `04-plan.md`, `05-impl-log.md`, and
   `02b-security.md` (P0) to the isolated `:review`.
 - `references/risk.md` Trivial threshold note now says `≤ 15 lines`, matching the rule above it.
+- `bin/diff-hygiene.sh` no longer skips every path containing `tests/`, which hid `.only` and secrets
+  in a project's own test directories; only the plugin's own checker sources are exempt.
+- `hook-guard.sh` reads review findings tables with `id`/`#` headers in any case.
 
 ### Changed
 
+- **Production guards (Priority 3):**
+  - `bin/diff-hygiene.sh` checks test integrity. Newly skipped tests (`.skip`, `xit`,
+    `@pytest.mark.skip`, …) fail. New type/lint suppressions (`@ts-ignore`, `as any`,
+    `eslint-disable`, `rubocop:disable`, `# noqa`, …) and net removed assertions in test files warn,
+    or fail with `--strict`. Markdown files are not scanned for these.
+  - `:review` / `references/code-review.md` adds a production-trap class: test-diff integrity,
+    pagination tie-breakers and soft-delete/tenant scope, money as float, timezone/DST, P1 web auth
+    and session (CSRF, open redirect, rate limit, CORS, cookie flags), and React keys/abort.
+  - `:spec` requires legacy-row behaviour, cache/index invalidation, and a concrete contract example
+    for DB/API work. `02b-security.md` now carries the built-in OWASP baseline as a table.
+  - `:plan` adds an environment preflight, a Wave-1 contract gate (typecheck / schema / migration
+    up-down-up) before Wave 2, and a rollback & blast-radius section for migrations and flags.
+  - `:build` requires a negative control on P0/P1 (remove the guard → test goes RED) and test-DB
+    tests for queries and migrations. `mini-task.sh verify` rejects a placeholder
+    `Negative control`, and `merge` copies it into the slice.
+  - `:fix` checks `git diff --stat` for scope creep and no longer commits before the re-review;
+    `:test` commits once and syncs the SHA.
+  - `:test` records production build, typecheck, and migration up-down-up in a new
+    `## Production parity` table, plus a standard UI check (1280px and 375px, no console or page
+    errors, no unexpected 4xx/5xx, negative auth).
+  - `:ship` adds env/config parity, a migration lock guard, and `spa/static` and `mobile/desktop`
+    deployment presets.
+  - `:audit` C3 requires every coverage `Test path` to be in the ticket diff, or a quoted assertion
+    proving the unchanged test covers the new AC.
+  - `:decompose` adds an ownership matrix (one owning child per table/route/queue) and a Wave-1
+    contract-freeze check.
+  - `:learning` fills five conventions agents most often guess wrong.
+  - `:evolve` reviews applied rules and proposes a rollback when they add instructions without
+    reducing failures.
+  - `:status` shows a ticket's loop cost via the new `experience-log.sh summary --ticket`.
+  - The BA pass adds concurrency/idempotency and deletion/audit angles.
+- `:plan` and `:build` follow `mini-task.sh route` output instead of restating its thresholds.
+- Trimmed further to hit the Priority-2 targets: `ba-integrity.md` 126 lines, `clarify` 70, `start` 140.
 - Trimmed the instruction text read on every ticket by about 40%, with no rules removed:
   `references/ba-integrity.md` 341 → 195 lines, `skills/clarify/SKILL.md` 130 → 77 (the claim
   example moved to `references/clarify-check.md`), and `skills/start/SKILL.md` 220 → 150.

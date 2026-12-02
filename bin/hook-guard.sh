@@ -150,7 +150,7 @@ if [[ "$action" == "commit" ]]; then
     open_p0p1="$(awk -F'|' '
       /^##.*Code review findings/ { in_f=1; next }
       /^##[[:space:]]/ && in_f { in_f=0 }
-      in_f && $0 ~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
+      in_f && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
         for (i=1; i<=NF; i++) {
           h=$i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl=tolower(h)
           if (hl ~ /^sev(erity)?$/) sc=i
