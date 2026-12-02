@@ -378,11 +378,11 @@ if [[ "$DW_BIG" -eq 1 ]]; then
   big_specs=""
   if LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]](add|stage)[[:space:]]' <<<"$payload"; then
     big_kind=U
-    LC_ALL=C grep -qE '[[:space:]](add|stage)([[:space:]]+-[A-Za-z-]+)*[[:space:]]+(-[A-Za-z]*f[A-Za-z]*|--force)([[:space:]]|$)' <<<"$payload" && big_kind=F
+    LC_ALL=C grep -qE '[[:space:]](add|stage)([[:space:]]+[^;&|"[:space:]]+)*[[:space:]]+(-[A-Za-z]*f[A-Za-z]*|--force)([[:space:]]|$)' <<<"$payload" && big_kind=F
     big_specs="$big_kind"$'\x1f'"$big_dir"$'\x1f'":/"$'\x1d'
   fi
   # "git commit <path>": which paths is unknown here, so take every tracked edit.
-  if LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]]commit[[:space:]]+(--[[:space:]]+)?[^-;&|"\\<>[:space:]]' <<<"$payload"; then
+  if LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]]commit[[:space:]]+(--[[:space:]]+)?[^-;&|"\\<>[:space:]][^;&|"\\<>[:space:]]*($|[;&|"\\[:space:]])' <<<"$payload"; then
     big_specs="${big_specs}T"$'\x1f'"$big_dir"$'\x1f'":/"$'\x1d'
   fi
   info=""

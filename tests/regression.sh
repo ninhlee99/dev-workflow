@@ -1841,6 +1841,11 @@ rm "$R7/repo/.env"; git -C "$R7/repo" reset -q; git -C "$R7/repo" checkout -q ap
 r7_ask "R29 large command scans a committed path" "git commit app.js -m $pad"
 r7_quiet "R29 large command without paths stays quiet" "git commit -m $pad"
 git -C "$R7/repo" checkout -q app.js
+git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >"$R7/repo/.env"
+r7_ask "R31 large command keeps -f after the path" "git add .env -f && git commit -m $pad" "git add .env --force && git commit -m $pad"
+rm "$R7/repo/.env"; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_quiet "R32 large command: a redirect is not a path" "git commit 2>&1 -m $pad"
+git -C "$R7/repo" checkout -q app.js
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
