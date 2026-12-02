@@ -207,23 +207,24 @@ else
   bad "clarify-check dispatches all four ticket types"
 fi
 
-# Installed commands must load their skill: "Invoke `skills/x`" can't, since
-# the command shadows the skill of the same name.
+# Installed commands are generated from skills/ and must load their SKILL.md.
 CMD_TMP="$(mktemp -d)"
 (
-  source <(sed -n '/^install_colon_commands()/,/^}/p' "$ROOT/install.sh")
+  eval "$(grep -m1 '^STAGES=' "$ROOT/install.sh")"
+  for fn in remove_stale_commands skill_pointer write_command install_entry_command install_stage_commands; do
+    source <(sed -n "/^$fn()/,/^}/p" "$ROOT/install.sh")
+  done
   PLUGIN_DIR="$ROOT"
-  install_colon_commands "$CMD_TMP" test >/dev/null
+  install_stage_commands "$CMD_TMP" test >/dev/null
 )
-if ! grep -l 'Invoke `skills/' "$CMD_TMP"/*.md >/dev/null 2>&1 &&
-   [[ -f "$CMD_TMP/dev-workflow:start.md" ]] &&
-   grep -q "$ROOT/skills/start/SKILL.md" "$CMD_TMP/dev-workflow:start.md" &&
+if [[ "$(find "$CMD_TMP" -name 'dev-workflow:*.md' | wc -l | tr -d ' ')" -eq 19 ]] &&
+   grep -q "$ROOT/skills/start/SKILL.md" "$CMD_TMP/dev-workflow.md" &&
    grep -q "$ROOT/skills/status/SKILL.md" "$CMD_TMP/dev-workflow:status.md" &&
-   grep -q "$ROOT/references/code-review.md" "$CMD_TMP/dev-workflow:review.md" &&
-   grep -q "$ROOT/bin/clean-worklog.sh" "$CMD_TMP/dev-workflow:clean.md"; then
-  ok "installed commands point at their SKILL.md, references, and bin"
+   grep -q '^argument-hint:' "$CMD_TMP/dev-workflow:review.md" &&
+   grep -q "DEV_WORKFLOW_PLUGIN=$ROOT" "$CMD_TMP/dev-workflow:clean.md"; then
+  ok "generated commands point at their SKILL.md and plugin dir"
 else
-  bad "installed commands point at their SKILL.md, references, and bin"
+  bad "generated commands point at their SKILL.md and plugin dir"
 fi
 for f in "$CMD_TMP"/*.md; do
   skill="$(grep -oE 'skills/[A-Za-z0-9_-]+/SKILL.md' "$f" | head -1)"
@@ -1335,6 +1336,29 @@ assert_failure_output "experience-log budget --strict fails an over-budget refer
   env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget --strict
 assert_success "experience-log budget (non-strict) only warns on an over-budget reference" \
   env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget
+
+# Review fixes: mini-task findings clauses, directory-prefix ownership, commit -a parsing.
+MT_FIX="$(mktemp -d)"
+sed 's/- \*\*Review findings:\*\* none/- **Review findings:** no OPEN P0; P1 remains open/' \
+  "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" >"$MT_FIX/MT-001.md"
+assert_failure_output "mini-task verify checks every clause after a leading 'no OPEN'" \
+  'unresolved OPEN' "$ROOT/bin/mini-task.sh" verify "$MT_FIX/MT-001.md"
+rm -f "$MT_FIX"/*.md
+cp "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" "$MT_FIX/MT-001.md"
+sed -e 's/MT-001/MT-009/g' -e 's#- \*\*Owned files:\*\* .*#- **Owned files:** src/#' \
+  "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" >"$MT_FIX/MT-009.md"
+assert_failure_output "mini-task verify-dir flags same-wave dir/file ownership overlap" \
+  'ownership conflict.*overlaps' "$ROOT/bin/mini-task.sh" verify-dir "$MT_FIX"
+rm -rf "$MT_FIX"
+
+(
+  source <(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")
+  chk() { [[ "$(_extract_git_info "$1" | awk -F'\t' '{print $3}')" == "$2" ]]; }
+  chk 'git commit -am "fix all"' 1 && chk 'git -C /tmp commit --all' 1 &&
+    chk 'echo "git commit -a" && git commit -m y' 0 && chk 'ls -la && git commit' 0 &&
+    chk 'git commit -m "-a"' 0 && chk 'git commit -ma' 0
+) && ok "hook-guard reads -a/--all only from the parsed git commit segment" \
+  || bad "hook-guard reads -a/--all only from the parsed git commit segment"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

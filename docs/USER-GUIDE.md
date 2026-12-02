@@ -165,7 +165,7 @@ auto-passes) → `:test` → `:check`. For **P1/P2**, you can approve `CONFIRM G
 (e.g. `"1a, 2b — ok <name>"`) and get one combined ship+audit summary at the end; **P0** keeps
 separate explicit confirmations. You can also run stages manually (below).
 
-**Trivial fixes skip even that one ask.** If the ticket is Risk=P2, touches ≤1 file, ≤5 lines, changes
+**Trivial fixes skip even that one ask.** If the ticket is Risk=P2, touches ≤2 files, ≤15 lines, changes
 no public identifier (function/route/API/column name), and the duplicate-scan comes back clean (no
 other occurrence to keep in sync), `:start` runs `:build` immediately and reports what it did instead
 of asking first — say `"full pipeline"` afterward if you want it undone and redone with full ceremony.
@@ -173,7 +173,7 @@ This only fires when the duplicate-scan is clean; if it finds another occurrence
 to the normal P2 offer-and-wait. **This no-ask auto-run is `:start`-only** — calling
 `/dev-workflow:build TICKET-123` directly still self-analyzes on a Trivial-shaped ticket, but it
 doesn't skip reporting first, since `:start`'s step-1 offer is what the no-ask behavior lives on.
-See `references/risk.md` "Trivial" — the `≤5 lines` threshold is an
+See `references/risk.md` "Trivial" — the `≤15 lines` threshold is an
 unvalidated starting guess, tracked the same way as the epic-signal claim-count backstop.
 
 ### 3.3 Spec (G1)
@@ -437,7 +437,7 @@ source — if the two disagree, the contract file wins; edit it first, then sync
 
 **P2 fast lane:** G2/G3/G4/G5/G7 are soft (warn) unless `--strict` — a tiny, non-behavioral P2
 ticket can skip the human `CONFIRM G3` round-trip entirely.
-**Trivial (P2 filter, not a new tier):** ≤1 file, ≤5 lines, no public identifier change, clean
+**Trivial (P2 filter, not a new tier):** ≤2 files, ≤15 lines, no public identifier change, clean
 duplicate-scan → `:start` skips even the P2 offer-and-wait and runs `:build` straight away, reporting
 after the fact. Falls back to normal P2 if the duplicate-scan finds another occurrence. See
 `references/risk.md` "Trivial".
@@ -465,6 +465,17 @@ WAIVE row format on INDEX:
 ```
 
 Success bar: each of miss-spec / reopen / escape ≤ half of baseline; `gate_blocks ≥ 1`; `tickets_completed ≥ 10`.
+
+---
+
+## Harness², hooks & parallel mini-tasks
+
+- **Auto-active Harness² (`agents/harness2.md`, `rules/AGENTS.md`):** Activates via `SessionStart` (`bin/hook-session.sh`) only inside repos belonging to a dev-workflow project (`PROJECT.md` Repos table, `.dev-workflow.json`, or inside `~/.workspaces`). Set `DEV_WORKFLOW_HARNESS_ALWAYS=1` to opt in everywhere.
+- **Lifecycle hooks (`hooks.json`, `.claude-plugin/hooks.json`):**
+  - `PreToolUse` (`bin/hook-guard.sh`): scans staged/`commit -a` diffs for secrets (even on Trivial P2), prompts before committing with OPEN P0/P1 findings or unconfirmed P0/P1 code, and blocks `git push` until `G8 --strict` passes.
+  - `Stop` (`bin/hook-stop.sh`): reminds once when leaving dirty code with failing `G6`.
+- **Parallel mini-tasks (`bin/mini-task.sh`):** Splits large tasks into dependency waves with `shared-context.md` (5-pillar invariants), cost-optimal tier routing (`T1-LITE` / `T2-STD` / `T3-PRO`), isolated peer review (`--stage mini-review`), `verify-dir` ownership checks, and idempotent `merge` into `05-impl-log.md`.
+- **1-call helpers & evolution:** `bin/worklog-init.sh` scaffolds a ticket worklog; `bin/diff-hygiene.sh` scans for secrets, `.only`/skipped tests, removed assertions, debuggers, and suppressions; `/dev-workflow:evolve` aggregates recurring telemetry (`bin/experience-log.sh`) and validates plugin edits with `bin/evolve-eval.sh` before `EVOLVE CONFIRM: <name>`.
 
 ---
 

@@ -60,7 +60,7 @@ flowchart LR
 Between `review` and `ship`, `fix` runs if findings are OPEN, `check` verifies gates, and `clean`
 archives the worklog after — full sequence and every stage's job: [docs/USER-GUIDE.md
 §3](./docs/USER-GUIDE.md#3-daily-flow-for-one-ticket). "Trivial" has a precise definition (Risk=P2,
-≤1 file, ≤5 lines, no public identifier change, clean duplicate-scan) — see [docs/USER-GUIDE.md
+≤2 files, ≤15 lines, no public identifier change, clean duplicate-scan) — see [docs/USER-GUIDE.md
 §3.2](./docs/USER-GUIDE.md#32-start-a-ticket).
 
 An epic-shaped request runs through `:decompose` first, which splits it into child tickets and then

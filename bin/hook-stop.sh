@@ -30,7 +30,7 @@ if [[ -n "$cwd" && -d "$cwd" ]]; then
   cd "$cwd"
 fi
 
-dirty="$(git status --porcelain -uall 2>/dev/null | grep -vE '^\?\?[[:space:]]+(.*/)?(worklogs|\.workspaces|\.experience|hosts/antigravity)/' || true)"
+dirty="$(git status --porcelain -uall 2>/dev/null | grep -vE '^.{2}[[:space:]]+(.*/)?(worklogs|\.workspaces|\.experience|hosts/antigravity)/' || true)"
 [[ -n "$dirty" ]] || allow_stop
 
 export DEV_WORKFLOW_PLUGIN="$PLUGIN_DIR"

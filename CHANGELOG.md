@@ -8,6 +8,18 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Duplicate slash commands: removed the plugin `commands/` dir (it surfaced every stage as
+  `dev-workflow:dev-workflow:<stage>`). `install.sh` now generates only the bare `/dev-workflow`
+  alias for Claude (stages come from plugin skills) and per-stage commands for Cursor, and
+  deletes stale `dev-workflow:*.md` user commands.
+- `mini-task.sh verify`: a leading `no OPEN ...` no longer skips the per-clause check
+  (`no OPEN P0; P1 remains open` now fails); `verify-dir` flags directory/file overlap in a wave.
+- `hook-guard.sh`: `-a/--all` is parsed from the real `git commit` segment; `commit -a` also
+  checks unstaged code for CONFIRM G3; secret scan skips checker sources/fixtures in this repo.
+- `hook-stop.sh`: tracked worklog edits no longer count as dirty code.
+
 ### Added
 
 - **Harness² self-improvement loop (`:evolve`):** added Level-1 (`Propose → Probe → Compose`,

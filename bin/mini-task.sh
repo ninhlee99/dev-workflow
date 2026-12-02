@@ -372,27 +372,26 @@ cmd_verify() {
   fi
   _placeholder "$rev_diff" && { echo "FAIL [$file]: missing Reviewed diff" >&2; fails=$((fails + 1)); }
   _placeholder "$rev_findings" && { echo "FAIL [$file]: missing Review findings (write 'none' if clean)" >&2; fails=$((fails + 1)); }
-  if ! printf '%s' "$rev_findings" | grep -qiE '^(zero|no)[[:space:]]+OPEN'; then
-    local open_finding_hit
-    open_finding_hit="$(printf '%s' "$rev_findings" | awk '
-      {
-        n = split($0, parts, /[;\n]+/)
-        for (i = 1; i <= n; i++) {
-          p = tolower(parts[i])
-          if (p ~ /(still|remains)[[:space:]]+open/ || p ~ /(^|[^[:alnum:]])unfixed([^[:alnum:]]|$)/) {
-            print "bad"; exit
-          }
-          if (p ~ /(^|[^[:alnum:]])(open|drift|regression|fail)([^[:alnum:]]|$)/ &&
-              p !~ /(^|[^[:alnum:]])(fixed|resolved|closed|none|zero|no)([^[:alnum:]]|$)/) {
-            print "bad"; exit
-          }
+  # Every ;-separated clause is checked: "no OPEN P0; P1 remains open" must fail.
+  local open_finding_hit
+  open_finding_hit="$(printf '%s' "$rev_findings" | awk '
+    {
+      n = split($0, parts, /[;\n]+/)
+      for (i = 1; i <= n; i++) {
+        p = tolower(parts[i])
+        if (p ~ /(still|remains)[[:space:]]+open/ || p ~ /(^|[^[:alnum:]])unfixed([^[:alnum:]]|$)/) {
+          print "bad"; exit
+        }
+        if (p ~ /(^|[^[:alnum:]])(open|drift|regression|fail)([^[:alnum:]]|$)/ &&
+            p !~ /(^|[^[:alnum:]])(fixed|resolved|closed|none|zero|no)([^[:alnum:]]|$)/) {
+          print "bad"; exit
         }
       }
-    ')"
-    if [[ "$open_finding_hit" == "bad" ]]; then
-      echo "FAIL [$file]: Review findings contain unresolved OPEN/DRIFT/REGRESSION/FAIL item" >&2
-      fails=$((fails + 1))
-    fi
+    }
+  ')"
+  if [[ "$open_finding_hit" == "bad" ]]; then
+    echo "FAIL [$file]: Review findings contain unresolved OPEN/DRIFT/REGRESSION/FAIL item" >&2
+    fails=$((fails + 1))
   fi
   if ! printf '%s' "$rev_verdict" | grep -qiE '^PASS([[:space:]]|$)'; then
     echo "FAIL [$file]: Review verdict must be PASS before handoff (got '$rev_verdict')" >&2
@@ -445,8 +444,15 @@ cmd_verify_dir() {
     while IFS= read -r path; do
       path="$(printf '%s' "$path" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/`//g; s/#L[0-9]+(-L?[0-9]+)?$//; s/^\.\///; s/\/+/\//g')"
       [[ -z "$path" ]] && continue
-      if grep -qF "OWN:${wave}"$'\t'"${path}"$'\t' "$tmp_owners"; then
-        echo "FAIL [$f]: same-wave file ownership conflict on wave=$wave file=$path" >&2
+      path="${path%/}"
+      # Same-wave conflict: identical path, or one path is a directory prefix of the other
+      # (src/auth/ vs src/auth/login.ts).
+      local clash
+      clash="$(awk -F'\t' -v w="OWN:${wave}" -v p="$path" '
+        $1 == w && ($2 == p || index(p, $2 "/") == 1 || index($2, p "/") == 1) { print $2; exit }
+      ' "$tmp_owners")"
+      if [[ -n "$clash" ]]; then
+        echo "FAIL [$f]: same-wave file ownership conflict on wave=$wave file=$path (overlaps $clash)" >&2
         fails=$((fails + 1))
       fi
       printf 'OWN:%s\t%s\t%s\n' "$wave" "$path" "$tid" >>"$tmp_owners"
