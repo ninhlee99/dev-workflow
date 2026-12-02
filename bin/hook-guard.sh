@@ -48,6 +48,17 @@ ask_out() {
 # Quotes/backslashes are dropped first so g''it or g\it do not slip past.
 LC_ALL=C grep -qi git < <(LC_ALL=C tr -d "\"'\\\\" <<<"$payload") || allow_out
 
+# A long message or word is what usually makes a command huge, and its text does not
+# matter here: shorten those runs (linear) so the real parser can still read it.
+if [[ "${#payload}" -gt 100000 ]]; then
+  q="'"
+  word="[^][:space:]\"\\\\\$\`();&|<>#=${q}]"
+  payload="$(LC_ALL=C sed -E \
+    -e "s/(${word}{120})${word}+/\\1/g" \
+    -e 's/(\\"[^"\\$`]{120})[^"\\$`]+(\\")/\1\2/g' \
+    -e "s/(${q}[^${q}\"\\\\]{120})[^${q}\"\\\\]+(${q})/\\1\\2/g" <<<"$payload")"
+fi
+
 # Oversized payloads would outlast the hook timeout in the awk parsers (and a timeout
 # lets the command through), so they get a linear, deliberately coarse scan instead.
 DW_BIG=0
