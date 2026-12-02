@@ -1858,6 +1858,22 @@ r7_ask "R36 many-token command still uses the bounded coarse scan" "git add -A &
 rm "$R7/repo/n.js"
 tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=19; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
 [[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
+printf 'k=%s\n' "$key" >"$R7/repo/new.js"
+heavy="$(printf 'x\\n%.0s' $(seq 1 60000))"; args="$(printf 'src %.0s' $(seq 1 35))"
+r7_ask "R37 large command: quoted words around add and commit keep them" "cat <<EOF\\n${heavy}EOF\\necho \\\"start\\\" && ls $args && git add -A && git commit -m \\\"x\\\"" "cat <<EOF\\n${heavy}EOF\\necho 'start' && ls $args && git add -A && git commit -m 'x'"
+many_paths="$(printf 'src/f%s ' $(seq 1 1000))"; SECONDS=0
+r7_ask "R38 a thousand add paths are still scanned" "git add $many_paths new.js && git commit -m x"
+[[ "$SECONDS" -lt 12 ]] && ok "R38 many add paths finish well inside the hook timeout" || bad "R38 many add paths took ${SECONDS}s"
+rm "$R7/repo/new.js"
+printf -- '- **Risk:** ☑ P2\n' >"$R7W/INDEX.md"
+git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >"$R7/repo/.env"
+r7_ask "R35 large command: -f before ; or newline, or after a quoted path" "git add .env -f; git commit -m $pad" "git add \\\".env\\\" -f && git commit -m $pad" "git add .env -f\\ngit commit -m $pad"
+r7_quiet "R34 large command: a later rm -f is not add -f" "git add .\\nrm -f x\\ngit commit -m $pad"
+rm "$R7/repo/.env"; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_ask "R33 large command: committed path anywhere" "git commit -m $pad app.js" "git commit -q app.js -m $pad" "git commit -m $pad -- app.js" "git commit \\\"app.js\\\" -m $pad"
+git -C "$R7/repo" checkout -q app.js
+tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=19; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
+[[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
