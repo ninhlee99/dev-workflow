@@ -448,7 +448,8 @@ _spec_changes() (
     head="$kind"$'\x1f'"$rawdir"$'\x1f'
     next=""
     while IFS= read -r -d $'\x1d' next <&3; do
-      [[ "$next" == "$head"* ]] || break
+      # An exclude applies to its whole git call: never batch a list that has one.
+      [[ "$next" == "$head"* && "$list" != *':!'* && "$list" != *':^'* && "$list" != *':(exclude'* ]] || break
       paths[${#paths[@]}]="${next#"$head"}"; next=""
     done
     dir="$(_dw_expand_tilde "$rawdir")"

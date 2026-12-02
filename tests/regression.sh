@@ -1860,6 +1860,9 @@ r7_quiet "R39 many paths do not widen the scan to files left out" "git add $many
 rm "$R7/repo/new.js" "$R7/repo/other.js"
 tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=19; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
 [[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
+git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_ask "R40 an exclude from one add does not hide a later add" "git add -A -- . ':!app.js' && git commit -m a && git add app.js && git commit -m b" "git add -A -- . ':(exclude)app.js'; git add app.js; git commit -m b"
+git -C "$R7/repo" checkout -q app.js
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
