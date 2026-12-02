@@ -35,6 +35,15 @@ git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   exit 2
 }
 
+# The checker-source exemption below applies only when scanning this plugin itself:
+# in any other repo, a file named tests/install.sh must still be secret-scanned.
+PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=lib/secrets.sh
+source "$PLUGIN_DIR/bin/lib/secrets.sh"
+REPO_TOP="$(cd "$(git -C "$REPO" rev-parse --show-toplevel)" && pwd -P)"
+SELF_REPO=0
+[[ "$REPO_TOP" == "$PLUGIN_DIR" ]] && SELF_REPO=1
+
 diff_txt=""
 if [[ -n "$RANGE" ]]; then
   diff_txt="$(git -C "$REPO" diff -U0 "$RANGE" 2>/dev/null || true)"
@@ -42,6 +51,14 @@ elif [[ "$STAGED" -eq 1 ]]; then
   diff_txt="$(git -C "$REPO" diff --cached -U0 2>/dev/null || true)"
 else
   diff_txt="$(git -C "$REPO" diff HEAD -U0 2>/dev/null || true)"
+  # `git diff HEAD` omits untracked files: a brand-new file holding a secret or
+  # a focused test would otherwise pass. Append them as /dev/null diffs.
+  while IFS= read -r -d "" untracked; do
+    # Same carve-out as hook-stop.sh: workflow notes may quote the patterns.
+    [[ "$untracked" =~ (^|/)(worklogs|\.workspaces|\.experience)/ ]] && continue
+    diff_txt="$diff_txt
+$(git -C "$REPO" diff --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | sed -E "s#^\+\+\+ b/.*#+++ b/$untracked#" || true)"
+  done < <(cd "$REPO" && git ls-files -z --others --exclude-standard 2>/dev/null)
 fi
 
 fails=0
@@ -51,9 +68,9 @@ _scan_diff() {
   local txt="$1"
   [[ -n "$txt" ]] || return 0
   local hits
-  hits="$(printf '%s\n' "$txt" | awk -v allow_con="$ALLOW_CONSOLE" -v strict="$STRICT" '
+  hits="$(printf '%s\n' "$txt" | awk -v allow_con="$ALLOW_CONSOLE" -v strict="$STRICT" -v self_repo="$SELF_REPO" -v secret_ere="$DW_SECRET_ERE" '
     # The plugin checker sources and suites quote the patterns they hunt for.
-    function self_file(f) { return f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|tests\/(regression|install|uninstall|update)\.sh)$/ }
+    function self_file(f) { return self_repo == 1 && f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|tests\/(regression|install|uninstall|update)\.sh)$/ }
     function is_assert(l) { return l ~ /(expect\(|assert|should[. ]|\.to(Be|Equal|Have|Match|Throw)|must_|refute)/ }
     function is_test(f) { return f ~ /(^|\/)(tests?|spec|__tests__)\/|[._-](test|spec)\.[A-Za-z]+$|_test\.(go|py|rb)$|(^|\/)test_[^\/]*\.py$/ }
     /^--- a\// { old = substr($0, 7); next }
@@ -75,10 +92,10 @@ _scan_diff() {
       if (is_test(cur) && is_assert(line)) add[cur]++
       # Skip plugin checker/scanner definitions themselves
       if (self_file(cur)) next
-      if (line ~ /(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|gh[po]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|(sk|rk)_live_[0-9a-zA-Z]{24,})/) {
+      if (line ~ ("(" secret_ere ")")) {
         print "FAIL\tsecret\t" cur "\t" line
       }
-      if (line ~ /((test|it|describe|context|suite)\.only\(|fit\(|fdescribe\()/) {
+      if (line ~ /((test|it|describe|context|suite)\.only\(|(^|[^[:alnum:]_.])(fit|fdescribe)\()/) {
         print "FAIL\tfocused-test\t" cur "\t" line
       }
       doc = (cur ~ /\.(md|mdx|markdown|txt|rst|adoc)$/)

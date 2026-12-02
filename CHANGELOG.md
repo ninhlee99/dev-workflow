@@ -25,6 +25,19 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Claude Code hooks were silent no-ops (behavior change):** `hook-guard.sh` now answers Claude Code
+  with `hookSpecificOutput.permissionDecision: "ask"` (top-level `decision: "ask"` is ignored there)
+  and passes through with `{}` (never `allow`, which would auto-approve every Bash call);
+  `hook-stop.sh` uses `decision: "block"`. Claude Code users now see the commit/push prompts and
+  one Stop reminder that were already documented. Antigravity output is unchanged.
+- `hook-guard.sh` secret scan now also runs on Trivial tickets and covers `commit -a`; secret
+  patterns live in one place (`bin/lib/secrets.sh`) shared with `diff-hygiene.sh`.
+- `diff-hygiene.sh`: `model.fit(` / `benefit(` no longer fail as focused tests; the checker-source
+  exemption applies only to the plugin repo (a user `tests/install.sh` is secret-scanned); default
+  mode also scans untracked files (worklog notes excluded).
+- `evolve-eval.sh` syntax-checked only `install.sh` (`bash -n a b` parses `a`); now checks each file.
+- `mini-task.sh verify`: `valid` in the Test matrix is word-bounded (`invalid` no longer counts);
+  `route` detects Claude Code via `CLAUDE_CODE_CHILD_SESSION` / `CLAUDE_CODE_ENTRYPOINT`.
 - Trivial-lane detection is now one shared helper (`bin/lib/trivial.sh`) used by `check-gates.sh`,
   `hook-guard.sh`, and `hook-stop.sh`. It accepts only the canonical
   `Trivial: …, duplicate-scan clean, Risk=P2` line. Bold, `no`, `TBD` and placeholder values no

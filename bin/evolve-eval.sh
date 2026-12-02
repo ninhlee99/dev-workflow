@@ -21,9 +21,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "==> 1. Shell syntax check"
-bash -n "$PLUGIN_DIR"/install.sh "$PLUGIN_DIR"/update.sh "$PLUGIN_DIR"/uninstall.sh \
+# `bash -n a b c` parses only `a` (the rest become positional args): check each file.
+syntax_fails=0
+for sh_file in "$PLUGIN_DIR"/install.sh "$PLUGIN_DIR"/update.sh "$PLUGIN_DIR"/uninstall.sh \
   "$PLUGIN_DIR"/hosts/antigravity/rebuild.sh \
-  "$PLUGIN_DIR"/bin/*.sh "$PLUGIN_DIR"/bin/lib/*.sh "$PLUGIN_DIR"/tests/*.sh
+  "$PLUGIN_DIR"/bin/*.sh "$PLUGIN_DIR"/bin/lib/*.sh "$PLUGIN_DIR"/tests/*.sh; do
+  [[ -f "$sh_file" ]] || continue
+  bash -n "$sh_file" || { echo "FAIL: syntax error in ${sh_file#"$PLUGIN_DIR"/}" >&2; syntax_fails=$((syntax_fails + 1)); }
+done
+[[ "$syntax_fails" -eq 0 ]] || exit 1
+echo "PASS: shell syntax"
 
 echo "==> 2. Zero Python check"
 if grep -rnE '(^|[:|;&`([:space:]])python[23]?([[:space:]]|$)' "$PLUGIN_DIR/bin" "$PLUGIN_DIR/tests" 2>/dev/null | grep -vE ':[^:]+:[[:space:]]*(#|ok |bad )|grep '; then

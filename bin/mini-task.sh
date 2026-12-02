@@ -124,7 +124,8 @@ cmd_route() {
   if [[ "$host" == "auto" ]]; then
     if [[ -n "${DEV_WORKFLOW_HOST:-}" ]]; then
       host="$(printf '%s' "$DEV_WORKFLOW_HOST" | tr '[:upper:]' '[:lower:]')"
-    elif [[ -n "${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]]; then
+    # CLAUDECODE alone is also set in IDE terminals; these two are Claude Code tool subprocesses only.
+    elif [[ -n "${CLAUDE_CODE_CHILD_SESSION:-}${CLAUDE_CODE_ENTRYPOINT:-}${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]]; then
       host="claude"
     elif [[ -n "${CURSOR_TRACE_ID:-}${CURSOR_AGENT:-}" ]]; then
       host="cursor"
@@ -315,7 +316,8 @@ cmd_verify() {
   else
     local tm_lc
     tm_lc="$(printf '%s' "$tmatrix" | tr '[:upper:]' '[:lower:]')"
-    if ! printf '%s' "$tm_lc" | grep -qE 'valid' || ! printf '%s' "$tm_lc" | grep -qE 'invalid' || \
+    # Word-bounded: a bare 'valid' substring also matches 'invalid'.
+    if ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])valid([^[:alnum:]]|$)' || ! printf '%s' "$tm_lc" | grep -qE 'invalid' || \
        ! printf '%s' "$tm_lc" | grep -qE 'edge' || ! printf '%s' "$tm_lc" | grep -qE 'security'; then
       echo "FAIL [$file]: Test matrix must cover valid, invalid, edge, and security cases (got '$tmatrix')" >&2
       fails=$((fails + 1))

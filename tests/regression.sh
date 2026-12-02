@@ -556,6 +556,8 @@ printf 'dirty\n' >>"$real_repo/app.txt"
 printf '# 05 Impl log\n' >"$git_proj/worklogs/HOOK-1/05-impl-log.md"
 hook_stop_dirty="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
 printf '%s' "$hook_stop_dirty" | grep -q '"decision":"continue"' && ok "hook-stop asks to continue when dirty code has failing G6" || bad "hook-stop asks to continue when dirty code has failing G6"
+hook_cc_stop="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+printf '%s' "$hook_cc_stop" | grep -q '"decision":"block"' && ok "hook-stop blocks via Claude Code decision=block" || bad "hook-stop blocks via Claude Code decision=block"
 
 hook_stop_loop="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":true,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
 [[ "$hook_stop_loop" == '{}' ]] && ok "hook-stop never loops when continuationActive is true" || bad "hook-stop never loops when continuationActive is true"
@@ -568,7 +570,9 @@ hook_commit_push_msg="$(printf '{"toolCall":{"name":"run_command","args":{"Comma
 
 # hook-guard Claude Code tool_input.command fallback
 hook_cc_push="$(printf '{"tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
-printf '%s' "$hook_cc_push" | grep -q '"decision":"ask"' && ok "hook-guard supports Claude Code command JSON schema" || bad "hook-guard supports Claude Code command JSON schema"
+printf '%s' "$hook_cc_push" | grep -q '"permissionDecision":"ask"' && ok "hook-guard asks via Claude Code hookSpecificOutput.permissionDecision" || bad "hook-guard asks via Claude Code hookSpecificOutput.permissionDecision"
+hook_cc_ls="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"ls -la"},"cwd":"%s"}' "$real_repo" | "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_cc_ls" == '{}' ]] && ok "hook-guard passes through on Claude Code (no auto-approve of Bash)" || bad "hook-guard passes through on Claude Code (no auto-approve of Bash)"
 
 # Negated "not Small-P1" must NOT soften AUDIT
 cp -R "$git_proj/worklogs/SMALL-P1" "$git_proj/worklogs/NOT-SMALL-P1"
@@ -833,7 +837,7 @@ printf '%s' "$hook_cc_session" | grep -q '"hookSpecificOutput"' && ok "hook-sess
 
 assert_output "mini-task route ignores ambient CODEX_HOME and selects solo-inline for 2-task med P1" \
   '"host":"agy".*"dispatch":"solo-inline"' \
-  env CODEX_HOME="/tmp/codex-home" "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --tasks 2 --avg-lines 30 --json
+  env -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_ENTRYPOINT -u DEV_WORKFLOW_HOST CODEX_HOME="/tmp/codex-home" "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --tasks 2 --avg-lines 30 --json
 
 mt_res_dir="$tmp_root/mt-verify-fix"
 mkdir -p "$mt_res_dir"
@@ -1219,6 +1223,63 @@ awk '/GREEN result:/ { print; print "- **Negative control:** removed tenant guar
   "$mt_res_dir/MT-001.md" >"$mt_neg/MT-001.md"
 assert_success "mini-task verify accepts a recorded Negative control" \
   "$ROOT/bin/mini-task.sh" verify "$mt_neg/MT-001.md"
+
+# --- Review hardening (Claude hook schema, eval syntax, hygiene false +/-, matrix word bound) ---
+hook_cc_stop_loop="$(printf '{"hook_event_name":"Stop","stop_hook_active":true,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+[[ "$hook_cc_stop_loop" == '{}' ]] && ok "hook-stop never loops on Claude Code stop_hook_active" || bad "hook-stop never loops on Claude Code stop_hook_active"
+
+grep -q 'for sh_file in' "$ROOT/bin/evolve-eval.sh" && ok "evolve-eval syntax-checks each script (bash -n a b only parses a)" || bad "evolve-eval syntax-checks each script (bash -n a b only parses a)"
+
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+mkdir -p "$dh_repo/src"
+printf 'model.fit(X, y)\nbenefit(1)\n' >"$dh_repo/src/train.py"
+git -C "$dh_repo" add src/train.py
+assert_success "diff-hygiene does not flag model.fit( as a focused test" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+git -C "$dh_repo" rm -qf src/train.py
+printf 'KEY="AKIAABCDEFGHIJKLMNOP"\n' >"$dh_repo/tests/install.sh"
+git -C "$dh_repo" add tests/install.sh
+assert_failure_output "diff-hygiene secret-scans tests/install.sh outside the plugin repo" 'secret' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --staged
+git -C "$dh_repo" rm -q --cached tests/install.sh
+assert_failure_output "diff-hygiene scans untracked new files by default" 'secret' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+rm -f "$dh_repo/tests/install.sh"
+
+mt_vm="$tmp_root/mt-valid-word"
+mkdir -p "$mt_vm"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** invalid=2 passed; edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_vm/MT-001.md"
+assert_failure_output "mini-task verify requires a valid case (invalid does not count)" 'Test matrix' \
+  "$ROOT/bin/mini-task.sh" verify "$mt_vm/MT-001.md"
+assert_output "mini-task route auto-detects Claude Code via CLAUDE_CODE_CHILD_SESSION" '"host":"claude"' \
+  env -u DEV_WORKFLOW_HOST -u CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_CHILD_SESSION=1 "$ROOT/bin/mini-task.sh" route --json
+
+# hook-guard secret scan: both host schemas, Trivial lane, and commit -a (unstaged tracked edits)
+hs_tracked="$(git -C "$real_repo" ls-files | head -1)"
+git -C "$real_repo" checkout -q -b feat/HOOKS-1-secret
+mkdir -p "$git_proj/worklogs/HOOKS-1" "$git_proj/worklogs/HOOKT-1"
+cp "$git_proj/worklogs/SHA-REAL"/*.md "$git_proj/worklogs/HOOKS-1/"
+printf 'k="AKIAABCDEFGHIJKLMNOP"\n' >"$real_repo/hs-secret.txt"
+git -C "$real_repo" add hs-secret.txt
+hs_cc="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_cc" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard asks on staged secret (Claude schema)" || bad "hook-guard asks on staged secret (Claude schema)"
+hs_agy="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m x"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_agy" | grep -q '"decision":"ask".*secret' && ok "hook-guard asks on staged secret (Antigravity schema)" || bad "hook-guard asks on staged secret (Antigravity schema)"
+git -C "$real_repo" checkout -q -b feat/HOOKT-1-typo
+printf '# HOOKT-1\n- ☑ P2\n- Trivial: typo fix, duplicate-scan clean, Risk=P2\n' >"$git_proj/worklogs/HOOKT-1/INDEX.md"
+hs_triv="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_triv" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard secret scan still runs on a Trivial P2 ticket" || bad "hook-guard secret scan still runs on a Trivial P2 ticket"
+git -C "$real_repo" rm -q --cached hs-secret.txt && rm -f "$real_repo/hs-secret.txt"
+printf 'k="AKIAABCDEFGHIJKLMNOP"\n' >>"$real_repo/$hs_tracked"
+hs_am="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -am x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_am" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard scans unstaged tracked edits on commit -am" || bad "hook-guard scans unstaged tracked edits on commit -am"
+git -C "$real_repo" checkout -q -- "$hs_tracked"
+mkdir -p "$dh_repo/worklogs/X-1"
+printf 'Review note: found it.only( and debugger; in a.js\n' >"$dh_repo/worklogs/X-1/06-review-qa.md"
+assert_success "diff-hygiene skips untracked worklog notes" "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+rm -rf "$dh_repo/worklogs"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

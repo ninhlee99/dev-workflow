@@ -11,10 +11,33 @@ source "$SCRIPT_DIR/lib/resolve-paths.sh"
 source "$SCRIPT_DIR/lib/json.sh"
 # shellcheck source=lib/trivial.sh
 source "$SCRIPT_DIR/lib/trivial.sh"
-
-allow_out() { printf '{"decision":"allow"}\n'; exit 0; }
+# shellcheck source=lib/secrets.sh
+source "$SCRIPT_DIR/lib/secrets.sh"
 
 payload="$(cat || true)"
+
+# Claude Code sends hook_event_name/tool_input; Antigravity sends toolCall.
+# Claude Code: pass-through is `{}` (never permissionDecision "allow": the Bash
+# matcher would then auto-approve every shell command past the user's rules), and
+# a prompt is hookSpecificOutput.permissionDecision "ask". Top-level
+# {"decision":"ask"} is ignored there.
+DW_HOOK_HOST="agy"
+if printf '%s' "$payload" | grep -qE '"(hook_event_name|tool_input)"[[:space:]]*:'; then
+  DW_HOOK_HOST="claude"
+fi
+allow_out() {
+  if [[ "$DW_HOOK_HOST" == "claude" ]]; then printf '{}\n'; else printf '{"decision":"allow"}\n'; fi
+  exit 0
+}
+ask_out() {
+  if [[ "$DW_HOOK_HOST" == "claude" ]]; then
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":%s}}\n' "$(_dw_json_escape "$1")"
+  else
+    printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$1")"
+  fi
+  exit 0
+}
+
 [[ -n "$payload" ]] || allow_out
 
 cmd="$(_dw_json_first_str "$payload" "CommandLine")"
@@ -132,6 +155,19 @@ ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
 worklog="$DEV_WORKFLOW_WORKLOG_DIR"
 [[ -d "$worklog" ]] || allow_out
 
+# Secret scan runs for every lane (Trivial included). `commit -a/--all` also
+# commits tracked unstaged edits, so scan those too.
+if [[ "$action" == "commit" ]]; then
+  staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
+  if printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-[A-Za-z]*a[A-Za-z]*|--all)([[:space:]]|$)'; then
+    staged_diff="$staged_diff
+$(git diff -U0 2>/dev/null || true)"
+  fi
+  if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE "^\+.*($DW_SECRET_ERE)"; then
+    ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
+  fi
+fi
+
 # Skip only genuine Trivial P2 worklogs (canonical line, see lib/trivial.sh)
 if [[ -f "$worklog/INDEX.md" ]] && \
    grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$worklog/INDEX.md" 2>/dev/null && \
@@ -140,12 +176,6 @@ if [[ -f "$worklog/INDEX.md" ]] && \
 fi
 
 if [[ "$action" == "commit" ]]; then
-  staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
-  if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE '^\+.*(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|gh[po]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|(sk|rk)_live_[0-9a-zA-Z]{24,}|sk-[A-Za-z0-9_-]{32,})'; then
-    reason="dev-workflow: Potential secret/private key detected in staged diff for $ticket. Remove/redact before committing, or confirm commit anyway."
-    printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
-    exit 0
-  fi
   if [[ -f "$worklog/06-review-qa.md" ]]; then
     open_p0p1="$(awk -F'|' '
       /^##.*Code review findings/ { in_f=1; next }
@@ -168,8 +198,7 @@ if [[ "$action" == "commit" ]]; then
     ' "$worklog/06-review-qa.md" 2>/dev/null || echo 0)"
     if [[ "${open_p0p1:-0}" -gt 0 ]]; then
       reason="dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
-      printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
-      exit 0
+      ask_out "$reason"
     fi
   fi
   if [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$worklog/INDEX.md" 2>/dev/null && \
@@ -178,8 +207,7 @@ if [[ "$action" == "commit" ]]; then
     staged_code="$(git diff --cached --name-only 2>/dev/null | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
     if [[ -n "$staged_code" ]]; then
       reason="dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
-      printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
-      exit 0
+      ask_out "$reason"
     fi
   fi
   allow_out
@@ -188,8 +216,7 @@ fi
 if [[ "$action" == "push" ]]; then
   if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
     reason="dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
-    printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
-    exit 0
+    ask_out "$reason"
   fi
 fi
 

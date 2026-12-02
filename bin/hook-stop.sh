@@ -49,7 +49,13 @@ fi
 
 if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G6 >/dev/null 2>&1; then
   msg="dev-workflow: Uncommitted code changes detected on $ticket while G6 is still FAIL. Run tests/static checks and update 05-impl-log.md before finishing."
-  printf '{"decision":"continue","reason":%s}\n' "$(_dw_json_escape "$msg")"
+  # Claude Code keeps the agent working only on decision "block" (stop_hook_active
+  # above prevents a loop); Antigravity uses decision "continue".
+  if printf '%s' "$payload" | grep -qE '"(hook_event_name|stop_hook_active)"[[:space:]]*:'; then
+    printf '{"decision":"block","reason":%s}\n' "$(_dw_json_escape "$msg")"
+  else
+    printf '{"decision":"continue","reason":%s}\n' "$(_dw_json_escape "$msg")"
+  fi
   exit 0
 fi
 
