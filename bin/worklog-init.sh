@@ -115,7 +115,7 @@ _copy_tpl "02-spec.md"
 if [[ "$RISK" == "P0" ]]; then
   _copy_tpl "02b-security.md"
 fi
-if [[ "$TICKET_TYPE" != "Refactor" ]]; then
+if [[ "$TICKET_TYPE" != "Refactor" || "$RISK" == "P0" ]]; then
   _copy_tpl "03-clarify-report.md"
   _copy_tpl "03-qa-log.md"
   _copy_tpl "03b-human-confirm.md"

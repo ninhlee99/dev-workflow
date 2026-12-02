@@ -68,7 +68,7 @@ fi
 _extract_git_info() {
   printf '%s' "$1" | LC_ALL=C awk '
     # Split a shell string on unquoted ; newline && || | and append to segs[].
-    function split_segs(s,    n, i, c, nxt, in_sq, in_dq, seg, word) {
+    function split_segs(s,    n, i, c, nxt, in_sq, in_dq, seg, word, e, from, depth_p, ch, qc) {
       n = length(s); in_sq = 0; in_dq = 0; seg = ""
       for (i = 1; i <= n; i++) {
         c = substr(s, i, 1)
@@ -82,6 +82,27 @@ _extract_git_info() {
           seg = seg "\047" word "\047"
           continue
         }
+        # "$(cmd)" and `cmd` run even inside double quotes: queue them as subshells.
+        if (!in_sq && ((in_dq && c == "$" && nxt == "(") || c == "`")) {
+          if (c == "`") { for (e = i + 1; e <= n && substr(s, e, 1) != "`"; e++); from = i + 1 }
+          else {
+            depth_p = 1; qc = ""
+            for (e = i + 2; e <= n; e++) {
+              ch = substr(s, e, 1)
+              # Parens inside quotes do not count.
+              if (ch == "\\" && qc != "\047") { e++; continue }
+              if (qc != "") { if (ch == qc) qc = ""; continue }
+              if (ch == "\047" || ch == "\"") { qc = ch; continue }
+              if (ch == "(") depth_p++
+              if (ch == ")" && --depth_p == 0) break
+            }
+            from = i + 2
+          }
+          if (e <= n) {
+            segs[++sc] = "("; split_segs(substr(s, from, e - from)); segs[++sc] = ")"
+            seg = seg "x"; i = e; continue
+          }
+        }
         if (!in_sq && c == "\\") { if (nxt != "\n") seg = seg c nxt; i++; continue }
         # Unquoted comment: skip to end of line so its quotes do not open a string.
         if (c == "#" && !in_sq && !in_dq && (i == 1 || substr(s, i-1, 1) ~ /[ \t\n;&|]/)) {
@@ -91,11 +112,12 @@ _extract_git_info() {
         if (c == "\047" && !in_dq) { in_sq = !in_sq; seg = seg c; continue }
         if (c == "\"" && !in_sq) { in_dq = !in_dq; seg = seg c; continue }
         if (!in_sq && !in_dq) {
+          if (substr(s, i, 3) == "<<<") { seg = seg " <<< "; i += 2; continue }
           if (c == ";" || c == "\n") { sc++; segs[sc] = seg; seg = ""; continue }
           if ((c == "&" && nxt == "&") || (c == "|" && nxt == "|")) {
             sc++; segs[sc] = seg; seg = ""; i++; continue
           }
-          if (c == "|") { sc++; segs[sc] = seg; seg = ""; continue }
+          if (c == "|") { sc++; segs[sc] = seg; seg = ""; piped[sc] = 1; continue }
           # Background "&" separates commands; ">&" and "&>" are redirections.
           if (c == "&" && nxt != ">" && seg !~ /[<>]$/) { sc++; segs[sc] = seg; seg = ""; continue }
         }
@@ -201,6 +223,12 @@ _extract_git_info() {
           break
         }
         if (j > tc) continue
+        # Remember text printed into a pipe, in case a shell reads it.
+        feed = fed; fed = ""
+        if (piped[idx] && (tok[j] == "echo" || tok[j] == "printf")) {
+          for (k = j + 1; k <= tc; k++) if (tok[k] !~ /^-[neE]+$/) fed = fed (fed == "" ? "" : " ") tok[k]
+          gsub(/\\n/, "\n", fed)
+        }
         cmd_bin = tok[j]
         sub(/^.*\//, "", cmd_bin)
         # macOS filesystems are case-insensitive: "GIT" runs git.
@@ -215,11 +243,15 @@ _extract_git_info() {
         }
         if (cmd_bin == "sh" || cmd_bin == "bash" || cmd_bin == "zsh") {
           # Options end at the first operand (a script name); -o/-O take a value.
-          for (k = j + 1; k < tc; k++) {
-            if (tok[k] ~ /^-[A-Za-z]*c$/) { child_shell(tok[k+1]); break }
+          for (k = j + 1; k <= tc; k++) {
+            if (tok[k] == "<<<" && k < tc) { child_shell(tok[k+1]); feed = ""; break }
+            if (tok[k] ~ /^<<<./) { child_shell(substr(tok[k], 4)); feed = ""; break }
+            if (tok[k] ~ /^-[A-Za-z]*c$/ && k < tc) { child_shell(tok[k+1]); feed = ""; break }
             if (tok[k] ~ /^[-+][A-Za-z]*[oO]$/ || tok[k] ~ /^--(rcfile|init-file)$/) { k++; continue }
-            if (tok[k] !~ /^[-+]/) break
+            if (tok[k] !~ /^[-+]/) { feed = ""; break }
           }
+          # No script and no -c: the shell reads what was piped in.
+          if (feed != "") child_shell(feed)
           continue
         }
         if (cmd_bin == "eval" && j < tc) {
@@ -282,7 +314,14 @@ if [[ "$DW_BIG" -eq 1 ]]; then
   big_dir="$(LC_ALL=C grep -oE 'git -C (\\"[^"\\]+\\"|[^ ;&|"\\]+)( +-[A-Za-z-]+( +[^ ;&|"\\-][^ ;&|"\\]*=[^ ;&|"\\]*)?)* +(commit|push)' <<<"$payload" || true)"
   big_dir="${big_dir%%$'\n'*}"; big_dir="${big_dir#git -C }"
   # A quoted path may itself contain " -", so cut at its closing quote.
-  q='\"'; if [[ "$big_dir" == "$q"* ]]; then big_dir="${big_dir#"$q"}"; big_dir="${big_dir%%"$q"*}"; else big_dir="${big_dir%% *}"; fi
+  q='\"'
+  if [[ "$big_dir" == "$q"* ]]; then big_dir="${big_dir#"$q"}"; big_dir="${big_dir%%"$q"*}"; else big_dir="${big_dir%% *}"; fi
+  if [[ -z "$big_dir" ]]; then
+    # No -C: follow a leading "cd <dir>".
+    big_dir="$(LC_ALL=C grep -oE '"(command|CommandLine)"[[:space:]]*:[[:space:]]*" *cd +(\\"[^"\\]+\\"|[^ ;&|"\\]+)' <<<"$payload" || true)"
+    big_dir="${big_dir%%$'\n'*}"; big_dir="${big_dir#*cd }"; big_dir="${big_dir#"${big_dir%%[! ]*}"}"
+    big_dir="${big_dir#"$q"}"; big_dir="${big_dir%"$q"}"
+  fi
   info=""
   [[ "$big_commit$big_push" == "00" ]] || info="$big_commit"$'\t'"$big_dir"$'\t0\t'"$big_push"$'\t'"$big_dir"
 else
@@ -392,6 +431,16 @@ $(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/n
           }
           END { print c+0 }
         ' "$worklog/06-review-qa.md" 2>/dev/null || echo 0)"
+        # check-gates owns the waiver rules (fields, expiry, PM note).
+        if [[ "${open_p0p1:-0}" -gt 0 ]] && grep -qE '^[[:space:]]*-[[:space:]]*G7' "$worklog/INDEX.md" 2>/dev/null; then
+          gates_out="$(mktemp)"
+          dw_run_bounded "${DEV_WORKFLOW_HOOK_GATE_SECONDS:-8}" bash -c '"$@" >"$0" 2>&1' "$gates_out" \
+            "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G7 || true
+          if grep -qE 'G7 WAIVED:.*OPEN' "$gates_out" && ! grep -qE 'G7 FAIL:.*OPEN' "$gates_out"; then
+            open_p0p1=0
+          fi
+          rm -f "$gates_out"
+        fi
         if [[ "${open_p0p1:-0}" -gt 0 ]]; then
           ask_out "dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
         fi
@@ -402,8 +451,13 @@ $(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/n
       elif [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^[:alnum:]]|$)' "$worklog/INDEX.md" 2>/dev/null; then
         is_p0p1=1
       fi
-      if [[ "$is_p0p1" -eq 1 ]] && \
-         ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null; then
+      # The Refactor shortcut skips CONFIRM G3, but not for P0.
+      refactor_exempt=0
+      if grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null && \
+         ! grep -qE '(☑|\[[xX]\])[[:space:]]*P0([^[:alnum:]]|$)' "$worklog/02-spec.md" "$worklog/INDEX.md" 2>/dev/null; then
+        refactor_exempt=1
+      fi
+      if [[ "$is_p0p1" -eq 1 && "$refactor_exempt" -eq 0 ]]; then
         g3_ok=1
         grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null || g3_ok=0
         [[ -f "$worklog/03b-human-confirm.md" ]] || g3_ok=0

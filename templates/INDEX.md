@@ -10,7 +10,7 @@ it here either.
 - **Updated:** [YYYY-MM-DD]
 - **G9 passed:** [YYYY-MM-DD or —]
 - **Touches UI?** ☐ Yes ☐ No
-- **Type:** ☐ Bug ☐ New feature ☐ Spec change ☐ Requirement change ☐ Refactor   (see `references/ba-integrity.md` §Classify — set at `:spec`, mirrors `01-intent.md`; drives investigation strategy in `:clarify`; Refactor skips `:clarify`/`:confirm` entirely)
+- **Type:** ☐ Bug ☐ New feature ☐ Spec change ☐ Requirement change ☐ Refactor   (see `references/ba-integrity.md` §Classify — set at `:spec`, mirrors `01-intent.md`; drives investigation strategy in `:clarify`; Refactor skips `:clarify`/`:confirm` entirely, not for P0)
 - **Risk:** ☐ P0 ☐ P1 ☐ P2   (see `references/risk.md`)
 - **Small-P1 audit exception:** ☐ Small-P1   (tick only when eligible per `references/risk.md` + user confirmed skip)
 - **Pilot:** ☐ yes ☐ no   (if yes, G9 requires row in `pilot/PILOT-*.md`)

@@ -25,10 +25,12 @@ _green_pass() {
 
 _placeholder() {
   local v="${1:-}"
-  v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+  # Pure bash: this runs ~30 times per packet and must not fork.
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
   [[ -z "$v" || "$v" == "…" || "$v" == "..." || "$v" == "TBD" ]] && return 0
-  printf '%s' "$v" | grep -qE '(^|[[:space:]])<[A-Za-z][A-Za-z0-9_ /|-]*>' && return 0
-  return 1
+  local ere='(^|[[:space:]])<[A-Za-z][A-Za-z0-9_ /|-]*>'
+  [[ "$v" =~ $ere ]]
 }
 
 _require_int() {
@@ -285,34 +287,85 @@ cmd_init() {
     "$wdir" "$wdir" "$wdir"
 }
 
+# _field_vals <file> <key>...: first value of each "Key: value" line, one per line.
+_field_vals() {
+  local file="$1" keys
+  shift
+  keys="$(printf '%s;' "$@")"
+  awk -v ks="$keys" '
+    BEGIN { n = split(tolower(ks), key, ";") - 1; for (i = 1; i <= n; i++) want[key[i]] = 1 }
+    {
+      line = $0
+      gsub(/\*\*|`/, "", line)
+      pos = index(line, ":")
+      if (pos > 0) {
+        lhs = substr(line, 1, pos - 1)
+        gsub(/^[[:space:]]*([-*][[:space:]]*)?|[[:space:]]+$/, "", lhs)
+        lhs = tolower(lhs)
+        if (lhs in want && !(lhs in val)) {
+          rhs = substr(line, pos + 1)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", rhs)
+          val[lhs] = rhs
+        }
+      }
+    }
+    END { for (i = 1; i <= n; i++) print val[key[i]] }
+  ' "$file" 2>/dev/null || true
+}
+
 cmd_verify() {
   local file="${1:-}"
   [[ -n "$file" && -f "$file" ]] || { echo "FAIL: missing mini-task packet: $file" >&2; return 1; }
   local fails=0
   local tid wave tier files test_path ac inv tmatrix seccheck red_cmd red_res why_red green_cmd green_res negctl verdict
   local rev_agent rev_tier rev_diff rev_findings rev_verdict builder_agent
-  tid="$(_field_val "$file" "Task ID")"
-  wave="$(_field_val "$file" "Wave")"
-  tier="$(_field_val "$file" "Model tier")"
-  files="$(_field_val "$file" "Owned files")"
-  test_path="$(_field_val "$file" "Test path")"
-  ac="$(_field_val "$file" "AC / claim")"
-  inv="$(_field_val "$file" "Invariants preserved")"
-  tmatrix="$(_field_val "$file" "Test matrix")"
-  seccheck="$(_field_val "$file" "Security check")"
-  red_cmd="$(_field_val "$file" "RED command")"
-  red_res="$(_field_val "$file" "RED result")"
-  why_red="$(_field_val "$file" "Why RED proves")"
-  green_cmd="$(_field_val "$file" "GREEN command")"
-  green_res="$(_field_val "$file" "GREEN result")"
-  negctl="$(_field_val "$file" "Negative control")"
-  builder_agent="$(_field_val "$file" "Builder agent")"
-  rev_agent="$(_field_val "$file" "Reviewer agent")"
-  rev_tier="$(_field_val "$file" "Reviewer tier")"
-  rev_diff="$(_field_val "$file" "Reviewed diff")"
-  rev_findings="$(_field_val "$file" "Review findings")"
-  rev_verdict="$(_field_val "$file" "Review verdict")"
-  verdict="$(_field_val "$file" "Verdict")"
+  # One awk pass for all fields, printed in the order asked.
+  {
+    IFS= read -r tid || true
+    IFS= read -r wave || true
+    IFS= read -r tier || true
+    IFS= read -r files || true
+    IFS= read -r test_path || true
+    IFS= read -r ac || true
+    IFS= read -r inv || true
+    IFS= read -r tmatrix || true
+    IFS= read -r seccheck || true
+    IFS= read -r red_cmd || true
+    IFS= read -r red_res || true
+    IFS= read -r why_red || true
+    IFS= read -r green_cmd || true
+    IFS= read -r green_res || true
+    IFS= read -r negctl || true
+    IFS= read -r builder_agent || true
+    IFS= read -r rev_agent || true
+    IFS= read -r rev_tier || true
+    IFS= read -r rev_diff || true
+    IFS= read -r rev_findings || true
+    IFS= read -r rev_verdict || true
+    IFS= read -r verdict || true
+  } < <(_field_vals "$file" \
+    "Task ID" \
+    "Wave" \
+    "Model tier" \
+    "Owned files" \
+    "Test path" \
+    "AC / claim" \
+    "Invariants preserved" \
+    "Test matrix" \
+    "Security check" \
+    "RED command" \
+    "RED result" \
+    "Why RED proves" \
+    "GREEN command" \
+    "GREEN result" \
+    "Negative control" \
+    "Builder agent" \
+    "Reviewer agent" \
+    "Reviewer tier" \
+    "Reviewed diff" \
+    "Review findings" \
+    "Review verdict" \
+    "Verdict")
 
   _placeholder "$tid" && { echo "FAIL [$file]: missing Task ID" >&2; fails=$((fails + 1)); }
   _placeholder "$wave" && { echo "FAIL [$file]: missing Wave" >&2; fails=$((fails + 1)); }

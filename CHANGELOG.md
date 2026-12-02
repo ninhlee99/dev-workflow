@@ -28,11 +28,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - From independent review: `install.sh --cursor` no longer deletes a clone in its skills dir; `Sev`
   cells such as `P1 - authz` count; secret scans ignore git color/prefix config; G6 always verifies
   large mini-task sets; `diff-hygiene.sh` finds secrets on old `mawk` (Ubuntu 22.04); `hook-guard.sh` covers quoted `git`, piped heredocs, `sudo -u`, `bash -e -c`,
-  redirects, `case`, `&`. Not followed: `"$(git ...)"` inside quotes, `echo ... | bash`, `<<<`.
+  redirects, `case`, `&`.
 - From the second review: invalid UTF-8 no longer silences secret scans; install/uninstall keep
   real directories they did not create; hooks stop a slow gate check and ask instead of timing out;
   `(P1)`/`P0/P1` count; more shell forms; `pilot-score.sh` leading zeros; anti-regression flags
   friction rising from zero.
+- Follow-up: `hook-guard.sh` follows `"$(...)"`, backticks, `echo ... | bash`, `<<<` and `cd` in
+  large commands; honours valid G7 waivers; P0 Refactor no longer skips CONFIRM G3 (docs aligned);
+  mini-task verification forks far less.
 - Duplicate slash commands: removed the plugin `commands/` dir (it surfaced every stage as
   `dev-workflow:dev-workflow:<stage>`). `install.sh` now generates only the bare `/dev-workflow`
   alias for Claude (stages come from plugin skills) and per-stage commands for Cursor, and

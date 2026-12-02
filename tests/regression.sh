@@ -1723,5 +1723,58 @@ big="$(head -c 101000 /dev/zero | tr '\0' x)"
 [[ "$(p4_hook 'bash --rcfile f -c \"git commit\"' "$P4R")" == *'"ask"'* ]] && ok "P2 --rcfile value is not the script name" || bad "P2 --rcfile value is not the script name"
 rm -rf "$P4"
 
+# --- Previously open items ---
+O="$(mktemp -d)"
+OW="$O/ws/demo/worklogs/AB-1"
+mkdir -p "$OW" "$O/repo"
+git -C "$O/repo" init -q
+git -C "$O/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$O/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$O/repo" >"$O/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$OW/INDEX.md"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | x | OPEN |\n' >"$OW/06-review-qa.md"
+o_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "${2:-$O/repo}" "$1" | env DEV_WORKFLOW_WORKSPACES_ROOT="$O/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh"; }
+o_all() {
+  local name="$1" c; shift
+  for c in "$@"; do [[ "$(o_hook "$c")" == *'"ask"'* ]] || { bad "$name: $c"; return; }; done
+  ok "$name"
+}
+o_all "open: command substitution inside quotes is gated" 'echo \"$(git commit -m x)\"' 'x=\"a $(true && git commit -m x) b\"' 'echo \"`git commit -m x`\"'
+o_all "open: text piped or here-stringed into a shell is gated" "echo 'git commit -m x' | bash" "printf 'git commit' | sh -s" "bash <<< 'git commit -m x'"
+[[ "$(o_hook "echo '\$(git commit)'")$(o_hook "echo 'git commit' | grep git")" != *'"ask"'* ]] && ok "open: single-quoted and non-shell pipes stay quiet" || bad "open: single-quoted and non-shell pipes stay quiet"
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+[[ "$(o_hook "cd $O/repo && git commit -m x # $big" /)" == *'"ask"'* ]] && ok "open: large command follows cd" || bad "open: large command follows cd"
+printf -- '- **Risk:** ☑ P1\n## Waivers\n- G7 | accepted risk for hotfix | alice lead | 2099-01-01\n' >"$OW/INDEX.md"
+printf 'CONFIRM G3: AB-1 alice 2026-01-01\n' >>"$OW/INDEX.md"; : >"$OW/03b-human-confirm.md"
+[[ "$(o_hook 'git commit -m x')" != *'unresolved P0/P1'* ]] && ok "open: hook honours a valid G7 waiver" || bad "open: hook honours a valid G7 waiver"
+sed 's/2099-01-01/2000-01-01/' "$OW/INDEX.md" >"$OW/i" && mv "$OW/i" "$OW/INDEX.md"
+[[ "$(o_hook 'git commit -m x')" == *'unresolved P0/P1'* ]] && ok "open: expired G7 waiver still asks" || bad "open: expired G7 waiver still asks"
+rm "$OW/06-review-qa.md" "$OW/03b-human-confirm.md"
+printf -- '- **Risk:** ☑ P0\n- **Type:** ☑ Refactor\n' >"$OW/INDEX.md"
+: >"$O/repo/code.py"; git -C "$O/repo" add code.py
+[[ "$(o_hook 'git commit -m x')" == *'CONFIRM G3'* ]] && ok "open: P0 Refactor still needs CONFIRM G3" || bad "open: P0 Refactor still needs CONFIRM G3"
+grep -q 'not for P0' "$ROOT/references/risk.md" && grep -q 'not for P0' "$ROOT/references/stage-contract.md" && ok "open: docs agree Refactor shortcut is not for P0" || bad "open: docs agree Refactor shortcut is not for P0"
+rm -rf "$O"
+
+# --- Fifth review P2 follow-ups ---
+Q="$(mktemp -d)"
+QW="$Q/ws/demo/worklogs/AB-1"
+mkdir -p "$QW" "$Q/repo"
+git -C "$Q/repo" init -q && git -C "$Q/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i && git -C "$Q/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$Q/repo" >"$Q/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$QW/INDEX.md"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | x | OPEN |\n' >"$QW/06-review-qa.md"
+q_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "$Q/repo" "$1" | env DEV_WORKFLOW_WORKSPACES_ROOT="$Q/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh"; }
+[[ "$(q_hook 'echo \"$(echo \")\")\"; git commit -m x')" == *'"ask"'* ]] && ok "P2 quoted paren inside substitution" || bad "P2 quoted paren inside substitution"
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+[[ "$(q_hook "git commit -m x; cd /tmp # $big")" == *'"ask"'* && "$(q_hook "git commit -m 'note (cd /tmp first) $big'")" == *'"ask"'* ]] && ok "P2 large command: only a leading cd moves it" || bad "P2 large command: only a leading cd moves it"
+[[ "$(q_hook "bash<<<'git commit -m x'")" == *'"ask"'* ]] && ok "P2 here-string without spaces" || bad "P2 here-string without spaces"
+env DEV_WORKFLOW_WORKSPACES_ROOT="$Q/ws" "$ROOT/bin/worklog-init.sh" CD-9 --project demo --type Refactor --risk P0 >/dev/null 2>&1 || true
+[[ -f "$Q/ws/demo/worklogs/CD-9/04-plan.md" && -f "$Q/ws/demo/worklogs/CD-9/03b-human-confirm.md" ]] && grep -q 'not for P0' "$ROOT/templates/INDEX.md" \
+  && ok "P2 P0 Refactor gets the gate files" || bad "P2 P0 Refactor gets the gate files"
+out="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"cd %s && git commit -m x # %s","Cwd":"/"}}}' "$Q/repo" "$big" | env DEV_WORKFLOW_WORKSPACES_ROOT="$Q/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh")"
+[[ "$out" == *ask* ]] && ok "P2 large Antigravity command follows cd" || bad "P2 large Antigravity command follows cd"
+rm -rf "$Q"
+
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

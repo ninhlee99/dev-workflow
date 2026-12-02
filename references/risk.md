@@ -14,7 +14,7 @@ must point here, not restate its own criteria.
 | Reason | Trigger | What shrinks |
 |---|---|---|
 | Risk=P2 | see "How to choose" below | G2/G3/G4/G5/G7 soft (warn, not fail) |
-| Type=Refactor | every claim provably behavior-preserving (`ba-integrity.md` "Refactor") | skip spec/clarify entirely, route straight to `:build` |
+| Type=Refactor | every claim provably behavior-preserving (`ba-integrity.md` "Refactor") | skip spec/clarify entirely, route straight to `:build` (not for P0: every gate still applies) |
 
 They stack independently — a P2 ticket that is also a Refactor gets both. `:start`'s step-1
 fast-path offer (`skills/start/SKILL.md`) is not a third criterion: it is the same P2/Refactor
