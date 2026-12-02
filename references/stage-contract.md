@@ -58,7 +58,8 @@ manual, step-by-step control of one specific step. `references/risk.md`'s
 P0/P1/P2 lanes govern `start`'s stop count exactly as they govern the manual
 path; `start` does not introduce a fourth lane.
 
-`evolve` runs outside ticket gates (`references/harness2.md`): it aggregates
+`evolve` and `feedback` run outside ticket gates (`references/harness2.md`): `evolve` aggregates
 `bin/experience-log.sh` telemetry across tickets, drafts targeted project or
 plugin improvements, validates with `bin/evolve-eval.sh`, and requires human
-`EVOLVE CONFIRM:` before mutating core plugin skills/rules/scripts.
+`EVOLVE CONFIRM:` before mutating core plugin skills/rules/scripts; `feedback`
+dedupes user-reported plugin issues and files them via `gh`.

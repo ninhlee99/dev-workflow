@@ -1369,5 +1369,32 @@ assert_failure_output "clean-worklog rejects '../domain-knowledge' path traversa
 assert_failure_output "experience-log budget fails an over-budget agent" 'FAIL budget: agents/' \
   env DEV_WORKFLOW_MAX_AGENT_LINES=5 "$ROOT/bin/experience-log.sh" budget
 
+MT_P2="$(mktemp -d)"
+sed 's/- \*\*Review findings:\*\* none/- **Review findings:** P2: open nit/' \
+  "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" >"$MT_P2/MT-001.md"
+assert_success "mini-task verify allows P2 open nit without blocking handoff" \
+  "$ROOT/bin/mini-task.sh" verify "$MT_P2/MT-001.md"
+rm -rf "$MT_P2"
+
+EXP_AR="$(mktemp -d)"
+DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" record --kind fix_loop --project demo --ticket T-1 --pattern p --gap g1
+DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project demo --ticket T-2 --pattern p --gap g2
+DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" record --kind evolve_applied --project plugin --pattern evolve --gap "tighten rule"
+DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" record --kind ticket_done --project demo --ticket T-3 --pattern done --gap ok
+DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" record --kind ticket_done --project demo --ticket T-4 --pattern done --gap ok
+assert_output "experience-log anti-regression reports OK when friction drops" \
+  '"before_tickets":2,"before_friction":2,"after_tickets":2,"after_friction":0,"status":"OK"' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$EXP_AR" "$ROOT/bin/experience-log.sh" anti-regression --window 2 --json
+rm -rf "$EXP_AR"
+
+assert_success "mini-task peers registers Wave peer into shared-context.md" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" peers MT-TEST --project myproj --wave 1 --entry "MT-001|conv-1|builder|src/a.ts"
+grep -qF -- "- Wave 1 | MT-001|conv-1|builder|src/a.ts" "$git_proj/worklogs/MT-TEST/shared-context.md" \
+  && ok "mini-task peers wrote Active Wave Peers entry" || bad "mini-task peers wrote Active Wave Peers entry"
+assert_success "mini-task peers --clear removes Wave peer entries" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" peers MT-TEST --project myproj --clear
+! grep -qF -- "- Wave 1 | MT-001|conv-1|builder|src/a.ts" "$git_proj/worklogs/MT-TEST/shared-context.md" \
+  && ok "mini-task peers --clear cleaned Active Wave Peers" || bad "mini-task peers --clear cleaned Active Wave Peers"
+
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

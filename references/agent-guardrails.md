@@ -20,14 +20,14 @@ Every task and atomic mini-task (`MT-xxx`) MUST preserve **all five** dimensions
   1. Never dispatch Wave `1` until `shared-context.md` freezes **Contracts** AND **Invariants (NEVER break)** across all 5 pillars.
   2. Never assign overlapping `Owned files` to two workers in the same Wave.
   3. Never accept a worker handoff without an **independent Peer Reviewer** `Review verdict: PASS` + `bin/mini-task.sh verify`.
-- **Builder Agent (`:build` worker):**
-  1. Read `shared-context.md` + assigned `Owned files` only — never guess hidden requirements; if blocked by contradiction or missing contract, **STOP and escalate** upstream instead of inventing behavior.
+- **Builder Agent (`agents/builder.md` / `:build` worker):**
+  1. Read `shared-context.md` + assigned `Owned files` only — never guess hidden requirements; if blocked by contradiction or missing contract, **message Coordinator/owning peer via `send_message`** (STOP instead of inventing behavior).
   2. Write real behavior-proving RED test first, minimal code strictly inside `Owned files`, then GREEN + local lint/typecheck.
-  3. Fill `Invariants preserved:` explicitly naming verified callers/flows/logic/UI checks before sending to Reviewer.
-- **Independent Peer Reviewer Agent (`--stage mini-review` / `:review`):**
-  1. Must run in fresh context (never the builder; never accept builder chat reasoning as proof).
+  3. Fill `Invariants preserved:` explicitly naming verified callers/flows/logic/UI checks, and respond directly to Peer Reviewer `send_message` findings before handoff.
+- **Independent Peer Reviewer Agent (`agents/reviewer.md` / `--stage mini-review` / `:review`):**
+  1. Must run in fresh context (read-only + test execution, no edit tools; never the builder; never accept builder chat reasoning as proof).
   2. Check **Requirement Fidelity** (every AC bullet implemented), **Regression Safety** (existing flows/callers intact), **5-Pillar Invariants**, **Test Authenticity** (non-tautological assertions), and `500`/`missing`/`injection`/`case`.
-  3. Any `P0`/`P1`/invariant/UI/flow defect -> `Review verdict: FAIL` -> Builder fixes -> re-review (max 2 passes, auto-escalate tier via `--retry 2`; escalate to Coordinator if still failing).
+  3. Any `P0`/`P1`/invariant/UI/flow defect -> message owning Builder directly via `send_message` (`<= 5` lines with `path:line` + fix) for direct fix -> re-verify (max 2 passes, auto-escalate tier via `--retry 2`; escalate to Coordinator if still failing).
 - **Auditor / Evolver (`:audit` / `:evolve`):**
   1. Never pass `INCOHERENT` pairs or missing human `CONFIRM` / `AUDIT CONFIRM` / `EVOLVE CONFIRM`.
   2. Only run `bin/evolve-eval.sh` PASS edits after explicit human sign-off.

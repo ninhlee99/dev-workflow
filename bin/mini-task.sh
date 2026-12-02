@@ -240,6 +240,8 @@ _write_shared_context() {
 ## Reused helpers
 - …
 
+## Active Wave Peers (for live send_message coordination)
+
 ## Shared blackboard (worker discoveries across waves)
 EOF
   fi
@@ -387,6 +389,12 @@ cmd_verify() {
       n = split($0, parts, /[;\n]+/)
       for (i = 1; i <= n; i++) {
         p = tolower(parts[i])
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", p)
+        if (p == "") continue
+        # P2 follow-up nits do not block mini-task handoff unless paired with P0/P1/drift/regression.
+        if (p ~ /^p2([[:space:]:(-]|$)/ && p !~ /(^|[^[:alnum:]])(p0|p1|drift|regression)([^[:alnum:]]|$)/) {
+          continue
+        }
         if (p ~ /(still|remains)[[:space:]]+open/ || p ~ /(^|[^[:alnum:]])unfixed([^[:alnum:]]|$)/) {
           print "bad"; exit
         }
@@ -729,17 +737,64 @@ cmd_dag_check() {
   return 0
 }
 
+cmd_peers() {
+  local ticket="${1:-}" project="" wave="" entry="" clear=0
+  shift || true
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --project) [[ $# -ge 2 ]] || { echo "ERROR: --project requires a slug" >&2; exit 2; }; project="$2"; shift 2 ;;
+      --wave)    [[ $# -ge 2 ]] || { echo "ERROR: --wave requires a value" >&2; exit 2; }; wave="$2"; shift 2 ;;
+      --entry)   [[ $# -ge 2 ]] || { echo "ERROR: --entry requires a value" >&2; exit 2; }; entry="$2"; shift 2 ;;
+      --clear)   clear=1; shift ;;
+      *) echo "Unknown arg: $1" >&2; exit 2 ;;
+    esac
+  done
+  [[ -n "$ticket" ]] || { echo "Usage: $(basename "$0") peers <Ticket> [--project <slug>] [--wave N --entry \"MT-ID|agent-id|role|files\"] [--clear]" >&2; exit 2; }
+  resolve_worklog_vars "$ticket" "$project"
+  local sc="$DEV_WORKFLOW_WORKLOG_DIR/shared-context.md"
+  if [[ ! -f "$sc" ]]; then
+    mkdir -p "$DEV_WORKFLOW_WORKLOG_DIR/mini-tasks"
+    _write_shared_context "$sc" "$ticket"
+  fi
+  if ! grep -q '^## Active Wave Peers' "$sc"; then
+    printf '\n## Active Wave Peers (for live `send_message` coordination)\n' >>"$sc"
+  fi
+
+  if [[ "$clear" -eq 1 ]]; then
+    awk '
+      /^## Active Wave Peers/ { print; in_p=1; next }
+      /^##[[:space:]]/ && in_p { in_p=0 }
+      in_p && /^- / { next }
+      { print }
+    ' "$sc" >"$sc.tmp" && mv "$sc.tmp" "$sc"
+    printf 'cleared peers: %s\n' "$sc"
+    return 0
+  fi
+
+  [[ -n "$entry" ]] || { echo "ERROR: --entry or --clear required" >&2; exit 2; }
+  local line="- Wave ${wave:-1} | ${entry}"
+  if ! grep -qF "$line" "$sc"; then
+    DW_PEER_LINE="$line" awk '
+      /^## Active Wave Peers/ { print; print ENVIRON["DW_PEER_LINE"]; added=1; next }
+      { print }
+      END { if (!added) print ENVIRON["DW_PEER_LINE"] }
+    ' "$sc" >"$sc.tmp" && mv "$sc.tmp" "$sc"
+  fi
+  printf 'registered peer: %s\n' "$line"
+}
+
 sub="${1:-}"
 shift || true
 case "$sub" in
   route)      cmd_route "$@" ;;
   init)       cmd_init "$@" ;;
+  peers)      cmd_peers "$@" ;;
   verify)     cmd_verify "$@" ;;
   verify-dir) cmd_verify_dir "$@" ;;
   merge)      cmd_merge "$@" ;;
   dag-check)  cmd_dag_check "$@" ;;
   *)
-    echo "Usage: $(basename "$0") <route|init|verify|verify-dir|merge|dag-check> [args]" >&2
+    echo "Usage: $(basename "$0") <route|init|peers|verify|verify-dir|merge|dag-check> [args]" >&2
     exit 2
     ;;
 esac

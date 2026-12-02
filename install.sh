@@ -205,14 +205,22 @@ install_claude() {
   mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands" "$HOME/.claude/agents"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/skills/dev-workflow-plugin"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/plugins/dev-workflow"
-  if [[ -f "$PLUGIN_DIR/agents/harness2.md" ]]; then
+  local af aname ctools
+  for af in "$PLUGIN_DIR"/agents/*.md; do
+    [[ -f "$af" ]] || continue
+    aname="$(basename "$af")"
+    case "$aname" in
+      reviewer.md) ctools="Read, Bash, SendMessage" ;;
+      builder.md)  ctools="Read, Edit, Write, Bash, SendMessage" ;;
+      *)           ctools="Read, Edit, Write, Bash, Agent, SendMessage" ;;
+    esac
     # Strip Antigravity-only frontmatter and translate tool names for Claude Code subagent format
-    awk '
+    awk -v ctools="$ctools" '
       /^subagent:|^mainAgent:/ { next }
-      /^tools:/ { print "tools: Read, Edit, Write, Bash, Agent"; next }
+      /^tools:/ { print "tools: " ctools; next }
       { print }
-    ' "$PLUGIN_DIR/agents/harness2.md" >"$HOME/.claude/agents/dev-workflow-harness2.md"
-  fi
+    ' "$af" >"$HOME/.claude/agents/dev-workflow-$aname"
+  done
   install_entry_command "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
     install_entry_command "$PROJECT_CLAUDE_CMDS" "project-claude-command"

@@ -136,7 +136,11 @@ uninstall_claude() {
   echo "==> Claude Code"
   remove_owned_path "$HOME/.claude/skills/dev-workflow-plugin" "claude-skill"
   remove_owned_path "$HOME/.claude/plugins/dev-workflow" "claude-plugin"
-  remove_owned_path "$HOME/.claude/agents/dev-workflow-harness2.md" "claude-agent"
+  local af
+  for af in "$HOME/.claude/agents"/dev-workflow-*.md; do
+    [[ -e "$af" || -L "$af" ]] || continue
+    remove_owned_path "$af" "claude-agent"
+  done
   remove_colon_commands "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
     remove_colon_commands "$PROJECT_CLAUDE_CMDS" "project-claude-command"

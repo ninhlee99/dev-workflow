@@ -32,6 +32,10 @@ When using `parallel-workers` (up to 10s–100s of units):
 - **Partition into Waves:** group independent tasks with no mutual dependency into `Wave 1`, `Wave 2`, …
 - **Disjoint File Ownership (Mandatory within a Wave):** two workers in the same wave MUST NOT edit the same file (`Owned files` disjoint; enforced by `bin/mini-task.sh verify-dir`).
 - **Contract Freeze Before Wave 1:** API payloads, schemas, types, and shared helper signatures are frozen into `shared-context.md` before spawning Wave 1 workers.
+- **Live Peer Exchange (`send_message` / `/swarm`):**
+  1. Coordinator spawns all Wave `k` `builder` subagents concurrently (`invoke_subagent` / `Agent`), registers their IDs in `shared-context.md` via `bin/mini-task.sh peers <Ticket> --wave <k> --entry "<MT-ID>|<agent-id>|builder|<owned-files>"`, and passes peer IDs when launching or via `send_message`.
+  2. **Builder ↔ Sibling Builder:** if a running worker discovers a shared helper, contract edge, or boundary question, it messages the affected peer + Coordinator directly (`<= 5` lines: `[MT-ID -> target] <fact/question>`) instead of waiting for Wave end or guessing.
+  3. **Builder ↔ Reviewer Ping-Pong:** Coordinator spawns `reviewer` (`agents/reviewer.md`, read-only + test runner) and links `builder <-> reviewer` IDs. Reviewer sends `P0`/`P1`/invariant findings directly to Builder via `send_message`; Builder fixes inside `Owned files` and replies directly for re-verification (max 2 passes before `--retry 2` escalation to Coordinator) — avoiding subagent respawn overhead.
 - **Worktree / Sandbox Isolation:**
   - If workers run in the same working copy with disjoint `Owned files`, shared builds/lockfiles stay conflict-free; otherwise give parallel authors isolated workspaces (`agy` `Workspace: share|branch`, `claude` `isolation: worktree`, or git worktrees) and merge sequentially per wave.
 

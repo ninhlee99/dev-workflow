@@ -22,5 +22,8 @@ Compile ONCE by Coordinator before dispatching workers (`<= 120` lines). Workers
 ## Reused helpers (extend — do not duplicate)
 - `helperName(args)` at `path/to/helper.ext#L1-L40` — behavior summary
 
+## Active Wave Peers (for live `send_message` coordination)
+<!-- Registered via `bin/mini-task.sh peers`; format: Wave N | MT-ID | agent_id | role | Owned files -->
+
 ## Shared blackboard (appended across waves by `bin/mini-task.sh merge`)
 <!-- Workers emit 1-line `Shared discovery:` only; Coordinator dedups here for downstream waves -->

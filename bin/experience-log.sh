@@ -7,6 +7,7 @@
 #     --min-tickets distinct tickets OR distinct projects per pattern (recurrence rule)
 #     --ticket      only events of one ticket (per-ticket loop cost for :status)
 #   experience-log.sh budget [--strict]   (--strict: references over DEV_WORKFLOW_MAX_REF_LINES also FAIL)
+#   experience-log.sh anti-regression [--window N] [--json]   (compare N tickets before/after evolve_applied)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -242,14 +243,128 @@ cmd_budget() {
   echo "RESULT: PASS (all rules/skills within context budget; strict=$strict)"
 }
 
+cmd_anti_regression() {
+  local window=5 json=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --window) window="${2:-5}"; shift 2 ;;
+      --json) json=1; shift ;;
+      *) echo "Unknown arg: $1" >&2; exit 2 ;;
+    esac
+  done
+  [[ "$window" =~ ^[0-9]+$ && "$window" -gt 0 ]] || { echo "ERROR: --window must be positive integer" >&2; exit 2; }
+  local f
+  f="$(_resolve_experience_file)"
+  if [[ ! -f "$f" || ! -s "$f" ]]; then
+    if [[ "$json" -eq 1 ]]; then
+      printf '{"window":%d,"evolutions":[]}\n' "$window"
+    else
+      echo "experience-log: no events recorded yet ($f)"
+    fi
+    return 0
+  fi
+
+  local rows
+  rows="$(awk -v win="$window" '
+    function getf(line, key,    pat, s, val, idx, c, nxt) {
+      pat = "\"" key "\":\""
+      idx = index(line, pat)
+      if (!idx) return ""
+      s = substr(line, idx + length(pat))
+      val = ""
+      while (length(s) > 0) {
+        c = substr(s, 1, 1)
+        if (c == "\\") {
+          nxt = substr(s, 2, 1)
+          if (nxt == "n" || nxt == "t") val = val " "
+          else if (nxt != "r") val = val nxt
+          s = substr(s, 3)
+        } else if (c == "\"") {
+          break
+        } else {
+          val = val c
+          s = substr(s, 2)
+        }
+      }
+      return val
+    }
+    {
+      n++
+      ts[n] = getf($0, "ts")
+      kd[n] = getf($0, "kind")
+      tk[n] = getf($0, "ticket")
+      gp[n] = getf($0, "gap")
+      if (kd[n] == "evolve_applied") {
+        ec++
+        ev_idx[ec] = n
+      }
+    }
+    END {
+      for (e = 1; e <= ec; e++) {
+        pos = ev_idx[e]
+        bt = 0; bf = 0
+        delete b_seen
+        for (i = pos - 1; i >= 1; i--) {
+          if (tk[i] == "") continue
+          if (!b_seen[tk[i]]) {
+            if (bt >= win) continue
+            b_seen[tk[i]] = 1
+            bt++
+          }
+          if (kd[i] == "fix_loop" || kd[i] == "gate_fail" || kd[i] == "review_fix") bf++
+        }
+        at = 0; af = 0
+        delete a_seen
+        for (i = pos + 1; i <= n; i++) {
+          if (tk[i] == "") continue
+          if (!a_seen[tk[i]]) {
+            if (at >= win) continue
+            a_seen[tk[i]] = 1
+            at++
+          }
+          if (kd[i] == "fix_loop" || kd[i] == "gate_fail" || kd[i] == "review_fix") af++
+        }
+        status = (at >= win && af >= bf && bf > 0) ? "REGRESSION_RISK" : (at < win ? "INSUFFICIENT_DATA" : "OK")
+        printf "%s\034%d\034%d\034%d\034%d\034%s\034%s\n", ts[pos], bt, bf, at, af, status, gp[pos]
+      }
+    }
+  ' "$f")"
+
+  if [[ "$json" -eq 1 ]]; then
+    printf '{"window":%d,"evolutions":[' "$window"
+    local first=1 ets bt bf at af st gp
+    while IFS=$'\034' read -r ets bt bf at af st gp; do
+      [[ -z "$ets" ]] && continue
+      [[ $first -eq 1 ]] && first=0 || printf ','
+      printf '{"ts":%s,"before_tickets":%d,"before_friction":%d,"after_tickets":%d,"after_friction":%d,"status":%s,"gap":%s}' \
+        "$(_dw_json_escape "$ets")" "$bt" "$bf" "$at" "$af" \
+        "$(_dw_json_escape "$st")" "$(_dw_json_escape "$gp")"
+    done <<<"$rows"
+    printf ']}\n'
+    return 0
+  fi
+
+  if [[ -z "$rows" ]]; then
+    echo "experience-log: no evolve_applied events in $f"
+    return 0
+  fi
+  printf '%-22s %-14s %-14s %-18s %s\n' "TS" "BEFORE(tk/fr)" "AFTER(tk/fr)" "STATUS" "GAP"
+  local ets bt bf at af st gp
+  while IFS=$'\034' read -r ets bt bf at af st gp; do
+    [[ -z "$ets" ]] && continue
+    printf '%-22s %-14s %-14s %-18s %s\n' "$ets" "${bt}/${bf}" "${at}/${af}" "$st" "$gp"
+  done <<<"$rows"
+}
+
 sub="${1:-}"
 shift || true
 case "$sub" in
   record) cmd_record "$@" ;;
   summary) cmd_summary "$@" ;;
   budget) cmd_budget "$@" ;;
+  anti-regression) cmd_anti_regression "$@" ;;
   *)
-    echo "Usage: $(basename "$0") <record|summary|budget> [options]" >&2
+    echo "Usage: $(basename "$0") <record|summary|budget|anti-regression> [options]" >&2
     exit 2
     ;;
 esac

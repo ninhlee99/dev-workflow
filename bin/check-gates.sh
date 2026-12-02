@@ -1743,14 +1743,27 @@ _record_gate_telemetry() {
   local pat_rest="${first_fail#* }"
   pat_rest="$(printf '%s' "$pat_rest" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-36)"
   local pat="${gate_tok:-gate}${pat_rest:+-$pat_rest}"
-  local exp_dir="${DEV_WORKFLOW_EXPERIENCE_DIR:-${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-$HOME/.workspaces}/.experience}"
-  DEV_WORKFLOW_EXPERIENCE_DIR="$exp_dir" "$PLUGIN_DIR/bin/experience-log.sh" record \
-    --kind "gate_fail" \
-    --project "$PROJECT_SLUG" \
-    --ticket "$TICKET" \
-    --pattern "${pat:-gate-fail}" \
-    --gap "$first_fail" \
-    --evidence "$WORKLOG" >/dev/null 2>&1 || true
+  local exp_dir="${DEV_WORKFLOW_EXPERIENCE_DIR:-}"
+  if [[ -z "$exp_dir" && -n "${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-}" ]]; then
+    exp_dir="$DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED/.experience"
+  fi
+  if [[ -n "$exp_dir" ]]; then
+    DEV_WORKFLOW_EXPERIENCE_DIR="$exp_dir" "$PLUGIN_DIR/bin/experience-log.sh" record \
+      --kind "gate_fail" \
+      --project "$PROJECT_SLUG" \
+      --ticket "$TICKET" \
+      --pattern "${pat:-gate-fail}" \
+      --gap "$first_fail" \
+      --evidence "$WORKLOG" >/dev/null 2>&1 || true
+  else
+    "$PLUGIN_DIR/bin/experience-log.sh" record \
+      --kind "gate_fail" \
+      --project "$PROJECT_SLUG" \
+      --ticket "$TICKET" \
+      --pattern "${pat:-gate-fail}" \
+      --gap "$first_fail" \
+      --evidence "$WORKLOG" >/dev/null 2>&1 || true
+  fi
 }
 
 if [[ "$JSON" -eq 1 ]]; then
