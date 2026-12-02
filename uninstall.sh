@@ -88,8 +88,18 @@ if [[ "$TARGET_HOST" == "antigravity" || "$TARGET_HOST" == "all" ]]; then
   }
 fi
 
+# The installer only creates symlinks and files. A real directory is someone's data
+# unless it is empty or an old thin pointer (nothing in it but SKILL.md).
+foreign_dir() {
+  [[ -d "$1" && ! -L "$1" && -n "$(ls -A "$1")" && "$(ls -A "$1")" != "SKILL.md" ]]
+}
+
 remove_owned_path() {
   local path="$1" label="$2"
+  if foreign_dir "$path"; then
+    echo "  [$label] preserved directory the installer did not create: $path"
+    return 0
+  fi
   if [[ -e "$path" || -L "$path" ]]; then
     rm -rf "$path"
     echo "  [$label] removed $path"

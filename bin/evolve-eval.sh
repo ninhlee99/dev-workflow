@@ -73,13 +73,20 @@ for hf in "$PLUGIN_DIR/hooks.json" "$PLUGIN_DIR/.claude-plugin/hooks.json" "$PLU
     [[ -x "$hf_base/$rel" ]] || { echo "FAIL: hook target not executable ($cmd) in ${hf#"$PLUGIN_DIR"/}" >&2; exit 1; }
   done < <(sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$hf")
 done
-for sub in bin rules agents references templates skills assets hooks.json; do
-  if ! diff -rq -x _vendor "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
-    echo "FAIL: hosts/antigravity/$sub out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
-    exit 1
-  fi
-done
-echo "PASS: manifest & bundle parity (v$base_ver)"
+# The bundle is a gitignored build artifact: a fresh clone (CI) has none to compare.
+bundle_built=0
+[[ -d "$PLUGIN_DIR/hosts/antigravity/bin" ]] && bundle_built=1
+if [[ "$bundle_built" -eq 1 ]]; then
+  for sub in bin rules agents references templates skills assets hooks.json; do
+    if ! diff -rq -x _vendor "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
+      echo "FAIL: hosts/antigravity/$sub out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
+      exit 1
+    fi
+  done
+  echo "PASS: manifest & bundle parity (v$base_ver)"
+else
+  echo "PASS: manifest parity (v$base_ver); antigravity bundle not built, parity skipped"
+fi
 
 if [[ "$SKIP_SUITES" -eq 0 && "${DEV_WORKFLOW_IN_EVAL:-0}" -eq 0 ]]; then
   export DEV_WORKFLOW_IN_EVAL=1
@@ -90,7 +97,7 @@ if [[ "$SKIP_SUITES" -eq 0 && "${DEV_WORKFLOW_IN_EVAL:-0}" -eq 0 ]]; then
   bash "$PLUGIN_DIR/tests/update.sh"
 fi
 
-if command -v agy >/dev/null 2>&1; then
+if [[ "$bundle_built" -eq 1 ]] && command -v agy >/dev/null 2>&1; then
   echo "==> 6. Antigravity strict validate"
   agy plugin validate "$PLUGIN_DIR/hosts/antigravity" --strict
 fi

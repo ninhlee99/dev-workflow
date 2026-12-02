@@ -56,7 +56,7 @@ fi
 if [[ -n "$TOUCHES_UI" && "$TOUCHES_UI" != "yes" && "$TOUCHES_UI" != "no" ]]; then
   echo "ERROR: --ui must be yes|no (got '$TOUCHES_UI')" >&2; exit 2
 fi
-if [[ "$TICKET" == */* || "$TICKET" == *..* ]]; then
+if [[ "$TICKET" == .* || "$TICKET" == */* || "$TICKET" == *..* ]]; then
   echo "ERROR: invalid Ticket_ID '$TICKET'" >&2
   exit 2
 fi

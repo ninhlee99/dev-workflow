@@ -10,6 +10,29 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `check-gates.sh`: only the `Touches UI?` line marks a UI ticket; a ticked `MATCH` claim no longer
+  needs a Decision; JUnit skip detection counts testcases; the strict commit scan no longer flags
+  `model.fit(` and uses `lib/secrets.sh`; bold/annotated `Sev` cells count as P0/P1.
+- `hook-guard.sh`: sees git on later lines, in subshells, compound statements, after `cd dir &&` and escaped
+  `&&`; ignores quoted multi-line text and non-shell heredoc bodies.
+- `diff-hygiene.sh` exits 2 on an unresolvable diff instead of PASS.
+- Existing project dirs keep their name (`My_App`); ticket IDs starting with `.` are rejected;
+  `uninstall.sh`/`install.sh` leave a clone that lives inside a host dir alone;
+  `mini-task.sh` reports a missing worklog; regression suite runs on bash 3.2.
+- Escaped `\|` in a table cell no longer shifts columns (a P1 `OPEN` row could pass G7); real text
+  starting with "test"/"foo" is not a placeholder; `hook-guard.sh` follows `eval`, `xargs`, `exec`,
+  `env` flags and nested subshells, and skips parsing commands that never mention git.
+- Secrets early in a large staged diff or commit are no longer missed (`pipefail` + `grep -q`);
+  payloads over 100 KB use a coarse linear scan instead of timing out.
+- Linux (`mawk`): the AUDIT gate no longer fails every coherence pair (awk `#{2,3}` did not match).
+- From independent review: `install.sh --cursor` no longer deletes a clone in its skills dir; `Sev`
+  cells such as `P1 - authz` count; secret scans ignore git color/prefix config; G6 always verifies
+  large mini-task sets; `diff-hygiene.sh` finds secrets on old `mawk` (Ubuntu 22.04); `hook-guard.sh` covers quoted `git`, piped heredocs, `sudo -u`, `bash -e -c`,
+  redirects, `case`, `&`. Not followed: `"$(git ...)"` inside quotes, `echo ... | bash`, `<<<`.
+- From the second review: invalid UTF-8 no longer silences secret scans; install/uninstall keep
+  real directories they did not create; hooks stop a slow gate check and ask instead of timing out;
+  `(P1)`/`P0/P1` count; more shell forms; `pilot-score.sh` leading zeros; anti-regression flags
+  friction rising from zero.
 - Duplicate slash commands: removed the plugin `commands/` dir (it surfaced every stage as
   `dev-workflow:dev-workflow:<stage>`). `install.sh` now generates only the bare `/dev-workflow`
   alias for Claude (stages come from plugin skills) and per-stage commands for Cursor, and

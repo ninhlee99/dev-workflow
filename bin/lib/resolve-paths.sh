@@ -204,11 +204,25 @@ _dw_slug_from_marker() {
   printf '%s\n' "$slug"
 }
 
+# An existing project dir keeps its exact name (My_App); otherwise slugify.
+_dw_canon_slug() {
+  local s="$1" root
+  if [[ "$s" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+    while IFS= read -r root; do
+      if [[ -n "$root" && -f "$(_dw_project_home_from_root "$root" "$s")/PROJECT.md" ]]; then
+        printf '%s\n' "$s"
+        return 0
+      fi
+    done < <(_dw_collect_workspace_roots)
+  fi
+  _dw_slugify "$s"
+}
+
 # Infer project slug from user tree (no product hardcode).
 resolve_project_slug() {
   local hint="${1:-${DEV_WORKFLOW_PROJECT_SLUG:-}}"
   if [[ -n "$hint" ]]; then
-    DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_slugify "$hint")"
+    DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_canon_slug "$hint")"
     return 0
   fi
 
@@ -224,13 +238,13 @@ resolve_project_slug() {
     # a specific repo the whole time.
     slug="$(_dw_match_project_by_cwd_repo "$root" "$PWD" || true)"
     if [[ -n "${slug:-}" ]]; then
-      DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_slugify "$slug")"
+      DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_canon_slug "$slug")"
       export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
       return 0
     fi
     slug="$(_dw_slug_from_marker "$root" || true)"
     if [[ -n "${slug:-}" ]]; then
-      DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_slugify "$slug")"
+      DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_canon_slug "$slug")"
       export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
       return 0
     fi

@@ -325,6 +325,7 @@ cmd_anti_regression() {
           if (kd[i] == "fix_loop" || kd[i] == "gate_fail" || kd[i] == "review_fix") af++
         }
         status = (at >= win && bt > 0 && bf > 0 && (af * bt) >= (bf * at)) ? "REGRESSION_RISK" : (at < win ? "INSUFFICIENT_DATA" : "OK")
+        if (status == "OK" && bt > 0 && bf == 0 && af > 0) status = "REGRESSION_RISK"
         printf "%s\034%d\034%d\034%d\034%d\034%s\034%s\n", ts[pos], bt, bf, at, af, status, gp[pos]
       }
     }

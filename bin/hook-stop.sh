@@ -11,6 +11,8 @@ source "$SCRIPT_DIR/lib/resolve-paths.sh"
 source "$SCRIPT_DIR/lib/json.sh"
 # shellcheck source=lib/trivial.sh
 source "$SCRIPT_DIR/lib/trivial.sh"
+# shellcheck source=lib/bounded.sh
+source "$SCRIPT_DIR/lib/bounded.sh"
 
 allow_stop() { printf '{}\n'; exit 0; }
 
@@ -18,7 +20,7 @@ payload="$(cat || true)"
 [[ -n "$payload" ]] || allow_stop
 
 flat="$(printf '%s' "$payload" | tr '\r\n' '  ')"
-if printf '%s' "$flat" | grep -qE '"(continuationActive|stop_hook_active)"[[:space:]]*:[[:space:]]*true'; then
+if grep -qE '"(continuationActive|stop_hook_active)"[[:space:]]*:[[:space:]]*true' <<<"$flat"; then
   allow_stop
 fi
 
@@ -52,11 +54,11 @@ if grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^[:alnum:]]|$)' "$worklog/INDEX.md
    ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null; then
   gate_args+=(--strict)
 fi
-if ! "$SCRIPT_DIR/check-gates.sh" "${gate_args[@]}" >/dev/null 2>&1; then
-  msg="dev-workflow: Uncommitted code changes detected on $ticket while G6 is still FAIL. Run tests/static checks and update 05-impl-log.md before finishing."
+if ! dw_run_bounded "${DEV_WORKFLOW_HOOK_GATE_SECONDS:-7}" "$SCRIPT_DIR/check-gates.sh" "${gate_args[@]}"; then
+  msg="dev-workflow: Uncommitted code changes detected on $ticket while G6 is not passing (FAIL, or not finished in time). Run tests/static checks and update 05-impl-log.md before finishing."
   # Claude Code keeps the agent working only on decision "block" (stop_hook_active
   # above prevents a loop); Antigravity uses decision "continue".
-  if printf '%s' "$payload" | grep -qE '"(hook_event_name|stop_hook_active)"[[:space:]]*:'; then
+  if grep -qE '"(hook_event_name|stop_hook_active)"[[:space:]]*:' <<<"$payload"; then
     printf '{"decision":"block","reason":%s}\n' "$(_dw_json_escape "$msg")"
   else
     printf '{"decision":"continue","reason":%s}\n' "$(_dw_json_escape "$msg")"

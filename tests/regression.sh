@@ -6,25 +6,27 @@ CHECK="$ROOT/bin/check-gates.sh"
 FIXTURES="$ROOT/fixtures"
 PASS=0
 FAIL=0
+T_OUT="$(mktemp)"
+T_ERR="$(mktemp)"
 
 ok() { printf 'PASS: %s\n' "$1"; PASS=$((PASS + 1)); }
 bad() { printf 'FAIL: %s\n' "$1"; FAIL=$((FAIL + 1)); }
 
 assert_success() {
   local name="$1"; shift
-  if "$@" >/tmp/dev-workflow-test.out 2>/tmp/dev-workflow-test.err; then ok "$name"; else bad "$name"; fi
+  if "$@" >"$T_OUT" 2>"$T_ERR"; then ok "$name"; else bad "$name"; fi
 }
 
 assert_failure() {
   local name="$1"; shift
-  if "$@" >/tmp/dev-workflow-test.out 2>/tmp/dev-workflow-test.err; then bad "$name"; else ok "$name"; fi
+  if "$@" >"$T_OUT" 2>"$T_ERR"; then bad "$name"; else ok "$name"; fi
 }
 
 assert_failure_output() {
   local name="$1" pattern="$2"; shift 2
-  if "$@" >/tmp/dev-workflow-test.out 2>/tmp/dev-workflow-test.err; then
+  if "$@" >"$T_OUT" 2>"$T_ERR"; then
     bad "$name"
-  elif grep -qE "$pattern" /tmp/dev-workflow-test.out /tmp/dev-workflow-test.err; then
+  elif grep -qE "$pattern" "$T_OUT" "$T_ERR"; then
     ok "$name"
   else
     bad "$name"
@@ -33,8 +35,8 @@ assert_failure_output() {
 
 assert_output() {
   local name="$1" pattern="$2"; shift 2
-  if "$@" >/tmp/dev-workflow-test.out 2>/tmp/dev-workflow-test.err &&
-     grep -qE "$pattern" /tmp/dev-workflow-test.out; then
+  if "$@" >"$T_OUT" 2>"$T_ERR" &&
+     grep -qE "$pattern" "$T_OUT"; then
     ok "$name"
   else
     bad "$name"
@@ -50,7 +52,7 @@ assert_failure "--json preserves nonzero exit on FAIL" \
   "$CHECK" FAIL-G8-failing --project demo --min G8 --json
 
 tmp_root="$(mktemp -d)"
-trap 'rm -rf "$tmp_root"' EXIT
+trap 'rm -rf "$tmp_root"; rm -f "$T_OUT" "$T_ERR"' EXIT
 mkdir -p "$tmp_root/workspaces/demo/worklogs"
 cp -R "$FIXTURES/workspaces/demo/PROJECT.md" "$tmp_root/workspaces/demo/"
 cp -R "$FIXTURES/workspaces/demo/domain-knowledge" "$tmp_root/workspaces/demo/"
@@ -212,7 +214,7 @@ CMD_TMP="$(mktemp -d)"
 (
   eval "$(grep -m1 '^STAGES=' "$ROOT/install.sh")"
   for fn in remove_stale_commands skill_pointer write_command install_entry_command install_stage_commands; do
-    source <(sed -n "/^$fn()/,/^}/p" "$ROOT/install.sh")
+    eval "$(sed -n "/^$fn()/,/^}/p" "$ROOT/install.sh")"
   done
   PLUGIN_DIR="$ROOT"
   install_stage_commands "$CMD_TMP" test >/dev/null
@@ -1137,7 +1139,7 @@ assert_failure "G8 rejects placeholder command in executed-command ledger" \
 cp -R "$demo_wl/AUDIT-PASS" "$demo_wl/AUDIT-NA"
 find "$demo_wl/AUDIT-NA" -type f -name '*.md' -exec sed -i.bak 's/AUDIT-PASS/AUDIT-NA/g' {} \;
 DW_P=2 awk '
-  /^#{2,3}[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
+  /^###?[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
   in_p && /☑ COHERENT/ { sub(/☑ COHERENT/, "☑ N/A") }
   { print }
 ' "$demo_wl/AUDIT-NA/08-semantic-audit.md" >"$demo_wl/AUDIT-NA/08.tmp" && mv "$demo_wl/AUDIT-NA/08.tmp" "$demo_wl/AUDIT-NA/08-semantic-audit.md"
@@ -1151,7 +1153,7 @@ audit_na_pair() {
   find "$demo_wl/$dst" -type f -name '*.md' -exec sed -i.bak "s/AUDIT-PASS/$dst/g" {} \;
   find "$demo_wl/$dst" -name '*.bak' -delete
   DW_P="$pair" awk '
-    /^#{2,3}[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
+    /^###?[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
     in_p && /☑ COHERENT/ { sub(/☑ COHERENT/, "☑ N/A") }
     { print }
   ' "$demo_wl/$dst/08-semantic-audit.md" >"$demo_wl/$dst/08.tmp" && mv "$demo_wl/$dst/08.tmp" "$demo_wl/$dst/08-semantic-audit.md"
@@ -1191,7 +1193,7 @@ assert_failure_output "diff-hygiene fails a newly skipped test" 'skipped-test' \
 dh_case x 'it("a", () => { expect(1).toBe(1) });
 it("b", () => {});'
 assert_output "diff-hygiene warns on a net removed assertion" 'PASS' "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
-grep -q 'removed-assertion' /tmp/dev-workflow-test.err && ok "diff-hygiene names the removed assertion" || bad "diff-hygiene names the removed assertion"
+grep -q 'removed-assertion' "$T_ERR" && ok "diff-hygiene names the removed assertion" || bad "diff-hygiene names the removed assertion"
 assert_failure_output "diff-hygiene --strict fails a net removed assertion" 'removed-assertion' \
   "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
 dh_case x 'it("a", () => { expect(3).toBe(3) });
@@ -1352,7 +1354,7 @@ assert_failure_output "mini-task verify-dir flags same-wave dir/file ownership o
 rm -rf "$MT_FIX"
 
 (
-  source <(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
   chk() { [[ "$(_extract_git_info "$1" | awk -F'\t' '{print $3}')" == "$2" ]]; }
   chk 'git commit -am "fix all"' 1 && chk 'git -C /tmp commit --all' 1 &&
     chk 'echo "git commit -a" && git commit -m y' 0 && chk 'ls -la && git commit' 0 &&
@@ -1395,6 +1397,331 @@ assert_success "mini-task peers --clear removes Wave peer entries" \
   env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" peers MT-TEST --project myproj --clear
 ! grep -qF -- "- Wave 1 | MT-001|conv-1|builder|src/a.ts" "$git_proj/worklogs/MT-TEST/shared-context.md" \
   && ok "mini-task peers --clear cleaned Active Wave Peers" || bad "mini-task peers --clear cleaned Active Wave Peers"
+
+# --- Codebase review regressions (R1-R13) ---
+RV="$(mktemp -d)"
+RVW="$RV/ws/demo/worklogs/AB-1"
+mkdir -p "$RVW" "$RV/ws/demo/domain-knowledge" "$RV/repo"
+git -C "$RV/repo" init -q
+git -C "$RV/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$RV/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$RV/repo" >"$RV/ws/demo/PROJECT.md"
+rv() { env DEV_WORKFLOW_WORKSPACES_ROOT="$RV/ws" DEV_WORKFLOW_TELEMETRY=0 "$@"; }
+rv_gate() { rv "$CHECK" AB-1 --project demo "$@" 2>/dev/null || true; }
+has() { grep -qE "$2" <<<"$1"; }
+printf -- '- **Risk:** ☑ P1\n- **Type:** ☑ Bug\n' >"$RVW/INDEX.md"
+printf -- '- **Touches UI?** ☐ Yes ☑ No\n- **Touches DB/Schema?** ☑ Yes ☐ No\n- **Type:** ☑ Bug\n- **Risk:** ☑ P1\n' >"$RVW/02-spec.md"
+out="$(rv_gate --min G1)"
+has "$out" 'UI' && bad "R1 ticked DB=Yes is not treated as a UI ticket" || ok "R1 ticked DB=Yes is not treated as a UI ticket"
+printf '| claim_id | Type | Match? | Decision (verbatim) |\n|---|---|---|---|\n| C-01 | Bug | ☑ MATCH ☐ NO ☐ UNCLEAR | |\n' >"$RVW/03-clarify-report.md"
+out="$(rv_gate --min G2)"
+has "$out" 'G2 FAIL' && bad "R2 ticked MATCH needs no Decision" || ok "R2 ticked MATCH needs no Decision"
+sed -i.bak 's/☑ MATCH ☐ NO/☐ MATCH ☑ NO/' "$RVW/03-clarify-report.md"
+out="$(rv_gate --min G2)"
+has "$out" 'G2 FAIL' && ok "R2 ticked NO without Decision still fails" || bad "R2 ticked NO without Decision still fails"
+printf '<testsuite tests="3">\n<testcase name="a"/>\n<testcase name="b"/>\n<testcase name="c"><skipped/></testcase>\n</testsuite>\n' >"$RVW/j.xml"
+printf '| Commit SHA | %s |\n| JUnit | j.xml |\n' "$(git -C "$RV/repo" rev-parse HEAD)" >"$RVW/06b-test-evidence.md"
+out="$(rv_gate --min G8 --strict)"
+has "$out" 'all testcases skipped' && bad "R3 junit with passing self-closing cases is not all-skipped" || ok "R3 junit with passing self-closing cases is not all-skipped"
+printf '<testsuite tests="2"><testcase name="a"><skipped/></testcase><testcase name="b"><skipped message="x"/></testcase></testsuite>\n' >"$RVW/j.xml"
+out="$(rv_gate --min G8 --strict)"
+has "$out" 'all testcases skipped' && ok "R3 junit with only skipped cases still fails" || bad "R3 junit with only skipped cases still fails"
+rv_commit() {
+  printf '%s\n' "$1" >"$RV/repo/m.py"
+  git -C "$RV/repo" add m.py
+  git -C "$RV/repo" -c user.email=a@b -c user.name=a commit -qm m
+  printf '| Commit SHA | %s |\n' "$(git -C "$RV/repo" rev-parse HEAD)" >"$RVW/06b-test-evidence.md"
+  rv_gate --min G8 --strict
+}
+out="$(rv_commit 'model.fit(x)')"
+has "$out" 'focused test' && bad "R4 model.fit() is not a focused test" || ok "R4 model.fit() is not a focused test"
+out="$(rv_commit "k = 'AIza$(printf 'a%.0s' {1..35})'")"
+has "$out" 'secret' && ok "R4 strict commit scan uses the shared secret patterns" || bad "R4 strict commit scan uses the shared secret patterns"
+
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | 500 | OPEN |\n' >"$RVW/06-review-qa.md"
+rv_hook() {
+  printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "$RV/repo" "$1" |
+    rv "$ROOT/bin/hook-guard.sh"
+}
+BS='\'
+has "$(rv_hook 'git commit -m x\ngit push')" 'gate G8' && ok "R5 push on a later line is gated" || bad "R5 push on a later line is gated"
+has "$(rv_hook 'echo \"a\ngit commit b\"')" '"ask"' && bad "R6 quoted multi-line text is not a commit" || ok "R6 quoted multi-line text is not a commit"
+has "$(rv_hook "cat > f <<EOF\ndon't\ngit push\nEOF\ngit status")" '"ask"' && bad "R6 heredoc body is not executed" || ok "R6 heredoc body is not executed"
+has "$(rv_hook "cat > f <<EOF\ndon't\nEOF\ngit commit -m y")" '"ask"' && ok "R6 commit after a heredoc is still gated" || bad "R6 commit after a heredoc is still gated"
+has "$(rv_hook "git add . ${BS}u0026${BS}u0026 git commit -m x")" '"ask"' && ok "R7 unicode-escaped && is decoded" || bad "R7 unicode-escaped && is decoded"
+sed -i.bak 's/| P1 |/| **P1** (crash) |/' "$RVW/06-review-qa.md"
+has "$(rv_hook 'git commit -m x')" '"ask"' && ok "R8 hook counts bold/annotated Sev" || bad "R8 hook counts bold/annotated Sev"
+has "$(rv_gate --min G7)" 'still OPEN' && ok "R8 G7 counts bold/annotated Sev" || bad "R8 G7 counts bold/annotated Sev"
+
+assert_failure_output "R9 diff-hygiene errors on an unresolvable range" 'ERROR' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$RV/repo" --range nope..HEAD
+
+mkdir -p "$RV/ws/My_App/worklogs"; echo '# P' >"$RV/ws/My_App/PROJECT.md"
+rv "$ROOT/bin/worklog-init.sh" CD-2 --project My_App >/dev/null 2>&1 || true
+[[ -d "$RV/ws/My_App/worklogs/CD-2" ]] && ok "R10 worklog-init keeps an existing project dir name" || bad "R10 worklog-init keeps an existing project dir name"
+assert_failure_output "R11 worklog-init rejects '.' ticket" 'invalid Ticket_ID' \
+  rv "$ROOT/bin/worklog-init.sh" . --project demo
+assert_failure_output "R11 clean-worklog rejects the .archive dir" 'invalid Ticket_ID' \
+  rv "$ROOT/bin/clean-worklog.sh" .archive --project demo --force
+
+mkdir -p "$RV/home/.claude/plugins"
+cp -R "$ROOT/uninstall.sh" "$ROOT/install.sh" "$RV/home/.claude/plugins/"
+mkdir "$RV/home/.claude/plugins/dev-workflow"
+cp "$ROOT/uninstall.sh" "$RV/home/.claude/plugins/dev-workflow/"
+HOME="$RV/home" bash "$RV/home/.claude/plugins/dev-workflow/uninstall.sh" >/dev/null 2>&1 || true
+[[ -f "$RV/home/.claude/plugins/dev-workflow/uninstall.sh" ]] && ok "R12 uninstall never deletes its own clone" || bad "R12 uninstall never deletes its own clone"
+
+assert_failure_output "R13 mini-task init explains a missing worklog" 'worklog not found' \
+  rv "$ROOT/bin/mini-task.sh" init NOPE-1 --project demo
+rm -rf "$RV"
+
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  for c in '(cd x && git push)' 'if true; then git push; fi' '! git push' 'for r in a; do git push; done' 'x=$(git push)'; do
+    [[ "$(_extract_git_info "$c" | awk -F'\t' '{print $4}')" == "1" ]] || exit 1
+  done
+  [[ "$(_extract_git_info '{ git commit -m a; }' | awk -F'\t' '{print $1}')" == "1" ]] &&
+    [[ -z "$(_extract_git_info 'echo "(git push)"')" ]]
+) && ok "R15 hook-guard sees git inside subshells and compound statements" \
+  || bad "R15 hook-guard sees git inside subshells and compound statements"
+
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  f() { _extract_git_info "$1" | awk -F'\t' -v n="$2" '{print $n}'; }
+  [[ "$(f $'bash <<\'EOF\'\necho don\'t\nEOF\ngit push' 4)" == 1 ]] &&
+    [[ "$(f $'bash <<EOF\ngit push\nEOF' 4)" == 1 ]] &&
+    [[ -z "$(_extract_git_info $'cat <<EOF\n\tEOF\ngit push\nEOF')" ]]
+) && ok "R16 heredoc bodies keep their own quote state; only <<- strips tabs" \
+  || bad "R16 heredoc bodies keep their own quote state; only <<- strips tabs"
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  f() { _extract_git_info "$1" | awk -F'\t' -v n="$2" '{print $n}'; }
+  [[ "$(f 'cd /a && git commit -m x' 2)" == /a ]] &&
+    [[ "$(f 'cd /a; cd b && git -C c push' 5)" == /a/b/c ]] &&
+    [[ "$(f '(cd /a && ls); git commit -m x' 2)" == "" ]] &&
+    [[ "$(f '(cd /a && git push)' 5)" == /a ]] &&
+    [[ "$(f 'R=$(cd /a && pwd); git commit -m x' 2)" == "" ]]
+) && ok "R17 hook-guard follows cd to the repo git runs in" \
+  || bad "R17 hook-guard follows cd to the repo git runs in"
+
+LP="$(mktemp -d)"
+mkdir -p "$LP/.claude/plugins/dev-workflow"
+cp -R "$ROOT/install.sh" "$ROOT/plugin.json" "$ROOT/bin" "$ROOT/skills" "$ROOT/references" "$ROOT/templates" "$ROOT/agents" "$LP/.claude/plugins/dev-workflow/"
+HOME="$LP" bash "$LP/.claude/plugins/dev-workflow/install.sh" >/dev/null 2>&1 || true
+[[ -L "$LP/.claude/skills/dev-workflow-plugin" && ! -e "$LP/.claude/plugins/dev-workflow/dev-workflow" ]] \
+  && ok "R12 install does not self-link a clone inside a host dir" || bad "R12 install does not self-link a clone inside a host dir"
+rm -rf "$LP"
+
+D1R="$(mktemp -d)"
+mkdir -p "$D1R/workspaces/demo/worklogs"
+cp -R "$FIXTURES/workspaces/demo/PROJECT.md" "$FIXTURES/workspaces/demo/domain-knowledge" "$D1R/workspaces/demo/"
+mkdir "$D1R/workspaces/demo/worklogs/AB-9"
+printf '## Code review findings\n| ID | Evidence | Sev | Status |\n|---|---|---|---|\n| R1 | a \\| b | P1 | OPEN |\n' >"$D1R/workspaces/demo/worklogs/AB-9/06-review-qa.md"
+out="$(DEV_WORKFLOW_WORKSPACES_ROOT="$D1R/workspaces" DEV_WORKFLOW_TELEMETRY=0 "$CHECK" AB-9 --project demo --min G7 2>/dev/null || true)"
+grep -q 'finding(s) still OPEN' <<<"$out" || bad "D1 escaped pipe does not shift table columns"
+grep -q 'finding(s) still OPEN' <<<"$out" && ok "D1 escaped pipe does not shift table columns"
+rm -rf "$D1R"
+(
+  eval "$(sed -n '/^low_signal_text()/,/^}/p' "$CHECK")"
+  ! low_signal_text "test in staging for 24h" && ! low_signal_text "foo service dashboard query" &&
+    low_signal_text "test" && low_signal_text "abc abc abc" && low_signal_text "TBD later"
+) && ok "D2 real text starting with test/foo is not a placeholder" || bad "D2 real text starting with test/foo is not a placeholder"
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  f() { _extract_git_info "$1" | awk -F'\t' -v n="$2" '{print $n}'; }
+  for c in 'eval "git push"' 'echo o | xargs -n 1 git push' 'exec git push' 'env -i PATH=/bin git push' '((git push) )'; do
+    [[ "$(f "$c" 4)" == 1 ]] || exit 1
+  done
+  [[ "$(f '(cd /a && (cd b && ls) && git push)' 5)" == /a ]] && [[ "$(f '(cd /a); git push' 5)" == "" ]]
+) && ok "D3 hook-guard follows eval/xargs/exec/env flags and nested subshells" || bad "D3 hook-guard follows eval/xargs/exec/env flags and nested subshells"
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  f() { _extract_git_info "$1" | awk -F'\t' -v n="$2" '{print $n}'; }
+  [[ "$(f $'bash <<EOF\ncd /a\nEOF\ngit push' 5)" == "" ]] &&
+    [[ "$(f 'cd /a && bash -c "git push" && cd /b' 5)" == /a ]] &&
+    [[ "$(f 'bash -c "git push" && cd /b' 5)" == "" ]]
+) && ok "D5 child-shell cd does not leak and inherits the caller's cd" || bad "D5 child-shell cd does not leak and inherits the caller's cd"
+BIG="$(mktemp)"
+{ printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"echo '; head -c 200000 /dev/zero | tr '\0' x; printf '"}}'; } >"$BIG"
+SECONDS=0
+"$ROOT/bin/hook-guard.sh" <"$BIG" >/dev/null
+[[ "$SECONDS" -le 5 ]] && ok "D4 hook-guard skips parsing large commands without git" || bad "D4 hook-guard skips parsing large commands without git"
+rm -f "$BIG"
+
+# Large inputs: "printf | grep -q" under pipefail reports no match once grep exits early.
+LG="$(mktemp -d)"
+LGW="$LG/ws/demo/worklogs/AB-1"
+mkdir -p "$LGW" "$LG/repo"
+git -C "$LG/repo" init -q
+git -C "$LG/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$LG/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$LG/repo" >"$LG/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$LGW/INDEX.md"
+{ printf 'k = "AKIA%s"\n' ABCDEFGHIJKLMNOP; seq 1 60000; } >"$LG/repo/big.txt"
+git -C "$LG/repo" add big.txt
+lg() { env DEV_WORKFLOW_WORKSPACES_ROOT="$LG/ws" DEV_WORKFLOW_TELEMETRY=0 "$@"; }
+out="$(printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"git commit -m x"}}' "$LG/repo" | lg "$ROOT/bin/hook-guard.sh")"
+[[ "$out" == *"secret"* ]] && ok "R18 secret early in a large staged diff is reported" || bad "R18 secret early in a large staged diff is reported"
+git -C "$LG/repo" -c user.email=a@b -c user.name=a commit -qm big
+printf '| Commit SHA | %s |\n' "$(git -C "$LG/repo" rev-parse HEAD)" >"$LGW/06b-test-evidence.md"
+out="$(lg "$CHECK" AB-1 --project demo --min G8 --strict 2>/dev/null || true)"
+[[ "$out" == *"secret/private key"* ]] && ok "R18 strict gate reports a secret early in a large commit" || bad "R18 strict gate reports a secret early in a large commit"
+{ printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"git push; echo ' "$LG/repo"; head -c 600000 /dev/zero | tr '\0' x; printf '"}}'; } >"$LG/p.json"
+SECONDS=0
+out="$(lg "$ROOT/bin/hook-guard.sh" <"$LG/p.json")"
+[[ "$SECONDS" -le 8 && "$out" == *hookSpecificOutput*"gate G8"* ]] && ok "D4 a 600 KB git command is still gated, in time" || bad "D4 a 600 KB git command is still gated, in time"
+rm -rf "$LG"
+
+# --- Independent review findings (P0-1, P1-1..4, P2-1..4) ---
+IR="$(mktemp -d)"
+IRW="$IR/ws/demo/worklogs/AB-1"
+mkdir -p "$IRW/mini-tasks" "$IR/repo" "$IR/home/.cursor/skills/dev-workflow"
+git -C "$IR/repo" init -q
+git -C "$IR/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$IR/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$IR/repo" >"$IR/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$IRW/INDEX.md"
+cp -R "$ROOT/install.sh" "$ROOT/plugin.json" "$ROOT/bin" "$ROOT/skills" "$ROOT/references" "$ROOT/templates" "$ROOT/agents" "$IR/home/.cursor/skills/dev-workflow/"
+HOME="$IR/home" bash "$IR/home/.cursor/skills/dev-workflow/install.sh" --cursor >/dev/null 2>&1 || true
+[[ -f "$IR/home/.cursor/skills/dev-workflow/install.sh" ]] && ok "P0-1 cursor install keeps a clone in its skills dir" || bad "P0-1 cursor install keeps a clone in its skills dir"
+
+ir() { env DEV_WORKFLOW_WORKSPACES_ROOT="$IR/ws" DEV_WORKFLOW_TELEMETRY=0 "$@"; }
+ir_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "${2:-$IR/repo}" "$1" | ir "$ROOT/bin/hook-guard.sh"; }
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | 500 | OPEN |\n' >"$IRW/06-review-qa.md"
+ir_all() { # name, commands...
+  local name="$1" c; shift
+  for c in "$@"; do [[ "$(ir_hook "$c")" == *'"ask"'* ]] || { bad "$name: $c"; return; }; done
+  ok "$name"
+}
+ir_all "P1-1 quoted names and piped heredocs are gated" "g''it commit -m x" 'g\\it commit -m x' \
+  "cat <<'EOF' | bash\ngit commit -m x\nEOF" 'source /dev/stdin <<EOF\ngit commit -m x\nEOF'
+ir_all "P2-2 ANSI-C quote does not hide the next line" "echo \$'it\\\\'s'\ngit commit -m x"
+ir_all "P2-3 flags, redirects, case and & forms are gated" 'bash -e -c \"git commit\"' 'sudo -u me git commit' \
+  '>log git commit' 'true & git commit -m x' 'case a in a) git commit;; esac'
+for sev in 'P1 — IDOR' 'P1:' 'P1 - authz' '🔴 P1'; do
+  printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | %s | x | OPEN |\n' "$sev" >"$IRW/06-review-qa.md"
+  out="$(ir "$CHECK" AB-1 --project demo --min G7 2>/dev/null || true)"
+  [[ "$out" == *"still OPEN"* && "$(ir_hook 'git commit -m x')" == *'"ask"'* ]] && ok "P1-2 Sev '$sev' counts" || bad "P1-2 Sev '$sev' counts"
+done
+rm "$IRW/06-review-qa.md"
+printf 'k = "AKIA%s"\n' ABCDEFGHIJKLMNOP >"$IR/repo/s.txt"
+git -C "$IR/repo" add s.txt
+git -C "$IR/repo" config color.ui always
+[[ "$(ir_hook 'git commit -m x')" == *secret* ]] && ok "P1-3 hook secret scan ignores color config" || bad "P1-3 hook secret scan ignores color config"
+assert_failure_output "P1-3 diff-hygiene ignores color config" 'secret' "$ROOT/bin/diff-hygiene.sh" --repo "$IR/repo" --staged
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+[[ "$(ir_hook "git -C \\\"$IR/repo\\\" commit -m x # $big" /)" == *secret* ]] && ok "P2-1 large command keeps -C" || bad "P2-1 large command keeps -C"
+printf '++ AKIA%s\n' ABCDEFGHIJKLMNOP >"$IR/repo/s.txt"
+git -C "$IR/repo" add s.txt
+[[ "$(ir_hook 'git commit -m x')" == *secret* ]] && ok "P2-4 content starting with + is scanned" || bad "P2-4 content starting with + is scanned"
+# A fake find that writes twice with a pause: "find | grep -q" would SIGPIPE it every time.
+: >"$IRW/mini-tasks/MT-1.md"
+mkdir "$IR/bin"
+printf '#!/bin/sh\necho a.md\nsleep 0.2\necho b.md\n' >"$IR/bin/find"
+chmod +x "$IR/bin/find"
+printf '## Coverage map\n' >"$IRW/05-impl-log.md"
+out="$(ir env PATH="$IR/bin:$PATH" "$CHECK" AB-1 --project demo --min G6 2>/dev/null || true)"
+[[ "$out" == *"mini-tasks verification failed"* ]] && ok "P1-4 G6 verifies mini-tasks even when find is slow" || bad "P1-4 G6 verifies mini-tasks even when find is slow"
+rm -rf "$IR"
+
+# --- Second independent review (N1-N4, P1-2 rest, P2) ---
+NR2="$(mktemp -d)"
+NW="$NR2/ws/demo/worklogs/AB-1"
+mkdir -p "$NW" "$NR2/repo" "$NR2/home/.claude/plugins/dev-workflow" "$NR2/home/.claude/skills/dev-workflow-plugin" "$NR2/home/.codex/plugins/dev-workflow"
+git -C "$NR2/repo" init -q
+git -C "$NR2/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$NR2/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$NR2/repo" >"$NR2/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$NW/INDEX.md"
+n2() { env DEV_WORKFLOW_WORKSPACES_ROOT="$NR2/ws" DEV_WORKFLOW_TELEMETRY=0 "$@"; }
+n2_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "$NR2/repo" "$1" | n2 "$ROOT/bin/hook-guard.sh"; }
+printf 'caf\351\n' >"$NR2/repo/a.txt"
+printf 'k = "AKIA%s"\n' ABCDEFGHIJKLMNOP >"$NR2/repo/s.txt"
+git -C "$NR2/repo" add a.txt s.txt
+[[ "$(LC_ALL=en_US.UTF-8 n2_hook 'git commit -m x' 2>/dev/null)" == *secret* ]] && ok "N1 invalid UTF-8 does not silence the hook secret scan" || bad "N1 invalid UTF-8 does not silence the hook secret scan"
+assert_failure_output "N2 diff-hygiene finds a secret beside invalid UTF-8" 'FAIL \[secret\] s.txt' \
+  env LC_ALL=C.UTF-8 "$ROOT/bin/diff-hygiene.sh" --repo "$NR2/repo" --staged
+git -C "$NR2/repo" rm -qf --cached a.txt s.txt
+for d in .claude/plugins/dev-workflow .claude/skills/dev-workflow-plugin .codex/plugins/dev-workflow; do echo keep >"$NR2/home/$d/work.txt"; done
+HOME="$NR2/home" bash "$ROOT/uninstall.sh" --claude >/dev/null 2>&1 || true
+HOME="$NR2/home" bash "$ROOT/uninstall.sh" --codex >/dev/null 2>&1 || true
+[[ -f "$NR2/home/.claude/plugins/dev-workflow/work.txt" && -f "$NR2/home/.claude/skills/dev-workflow-plugin/work.txt" && -f "$NR2/home/.codex/plugins/dev-workflow/work.txt" ]] \
+  && ok "N3 uninstall keeps real directories it did not create" || bad "N3 uninstall keeps real directories it did not create"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n' >"$NW/06-review-qa.md"
+for sev in '(P1)' 'P0/P1' 'P0 / P1'; do
+  printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | %s | x | OPEN |\n' "$sev" >"$NW/06-review-qa.md"
+  [[ "$(n2_hook 'git commit -m x')" == *'"ask"'* ]] && ok "P1-2 Sev '$sev' counts" || bad "P1-2 Sev '$sev' counts"
+done
+n2_all() {
+  local name="$1" c; shift
+  for c in "$@"; do [[ "$(n2_hook "$c")" == *'"ask"'* ]] || { bad "$name: $c"; return; }; done
+  ok "$name"
+}
+n2_all "P2 more shell forms are gated" 'bash -euo pipefail -c \"git commit\"' 'sudo -E git commit' 'sudo -n git commit' \
+  'case a in b) ls;; a) git commit;; esac' 'case a in\na) git commit;;\nesac' '&>log git commit' 'GIT commit' "bash -c \$'git commit'"
+rm "$NW/06-review-qa.md"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | x | OPEN |\n' >"$NW/06-review-qa.md"
+[[ "$(cd / && printf '{"hook_event_name":"x","cwd":"/","tool_input":{"command":"env -C %s git commit"}}' "$NR2/repo" | n2 "$ROOT/bin/hook-guard.sh")" == *'"ask"'* ]] \
+  && ok "P2 env -C selects the repo" || bad "P2 env -C selects the repo"
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+n2_all "P2 large command: -C of another git call does not move the commit" "git -C /tmp status; git commit -m x # $big"
+out="$(printf '{"hook_event_name":"x","cwd":"%s","tool_input":{"command":"git push"}}' "$NR2/repo" | n2 env DEV_WORKFLOW_HOOK_GATE_SECONDS=0 "$ROOT/bin/hook-guard.sh")"
+[[ "$out" == *'in time'* ]] && ok "N4 push guard asks when the gate cannot finish in time" || bad "N4 push guard asks when the gate cannot finish in time"
+printf 'baseline_miss_spec=4\npilot_miss_spec=1\nbaseline_reopen=4\npilot_reopen=1\nbaseline_escape=4\npilot_escape=08\ngate_blocks=1\ntickets_completed=010\n' >"$NR2/PILOT.md"
+assert_failure_output "P2 pilot-score reads leading zeros as decimal" 'FAIL: escape' "$ROOT/bin/pilot-score.sh" "$NR2/PILOT.md"
+n2e() { env DEV_WORKFLOW_EXPERIENCE_DIR="$NR2/exp" "$ROOT/bin/experience-log.sh" "$@"; }
+n2e record --kind ticket_done --ticket T-1 --pattern d
+n2e record --kind evolve_applied --pattern evolve
+n2e record --kind fix_loop --ticket T-2 --pattern p
+assert_output "P2 friction rising from zero is a regression risk" 'REGRESSION_RISK' n2e anti-regression --window 1
+rm -rf "$NR2"
+
+# --- Third review P2 follow-ups ---
+P3="$(mktemp -d)"
+P3W="$P3/ws/demo/worklogs/AB-1"
+mkdir -p "$P3W" "$P3/repo" "$P3/home/.claude/plugins/dev-workflow"
+git -C "$P3/repo" init -q
+git -C "$P3/repo" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$P3/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$P3/repo" >"$P3/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$P3W/INDEX.md"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | x | OPEN |\n' >"$P3W/06-review-qa.md"
+p3_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "${2:-$P3/repo}" "$1" | env DEV_WORKFLOW_WORKSPACES_ROOT="$P3/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh" 2>/dev/null; }
+printf 'k="AKIA%s" # caf\351\n' ABCDEFGHIJKLMNOP >"$P3/repo/u.txt"
+assert_failure_output "P2 untracked non-UTF-8 file is still secret-scanned" 'FAIL \[secret\]' \
+  env LC_ALL=en_US.UTF-8 "$ROOT/bin/diff-hygiene.sh" --repo "$P3/repo"
+rm "$P3/repo/u.txt"
+[[ "$(LC_ALL=en_US.UTF-8 p3_hook "$(printf 'echo caf\351; git commit -m x')")" == *'"ask"'* ]] && ok "P2 invalid byte in the payload does not skip the guard" || bad "P2 invalid byte in the payload does not skip the guard"
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+[[ "$(p3_hook "git -C $P3/repo -c a.b=c commit -m x # $big" /)" == *'"ask"'* ]] && ok "P2 large command allows options after -C" || bad "P2 large command allows options after -C"
+[[ "$(p3_hook 'bash run.sh -c \"git commit\"')" != *'"ask"'* ]] && ok "P2 -c after a script name belongs to the script" || bad "P2 -c after a script name belongs to the script"
+(
+  eval "$(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")"
+  f() { _extract_git_info "$1" | awk -F'\t' '{print $2}'; }
+  [[ "$(f 'cd /a && env -C b git commit')" == /a/b && "$(f 'sudo -p pw git commit; true')" == "" ]] &&
+    [[ -n "$(_extract_git_info 'sudo -p pw git commit')" ]]
+) && ok "P2 env -C is relative to cd; sudo -p takes a value" || bad "P2 env -C is relative to cd; sudo -p takes a value"
+HOME="$P3/home" bash "$ROOT/uninstall.sh" --claude >/dev/null 2>&1 || true
+[[ ! -e "$P3/home/.claude/plugins/dev-workflow" ]] && ok "P2 an empty leftover directory is removed" || bad "P2 an empty leftover directory is removed"
+rm -rf "$P3"
+
+# --- Fourth review P2 follow-ups ---
+P4="$(mktemp -d)"
+P4W="$P4/ws/demo/worklogs/AB-1"
+P4R="$P4/sp -ace"
+mkdir -p "$P4W" "$P4R"
+git -C "$P4R" init -q
+git -C "$P4R" -c user.email=a@b -c user.name=a commit -q --allow-empty -m i
+git -C "$P4R" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$P4R" >"$P4/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$P4W/INDEX.md"
+printf '## Code review findings\n| ID | Sev | Class | Status |\n|---|---|---|---|\n| R1 | P1 | x | OPEN |\n' >"$P4W/06-review-qa.md"
+p4_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "${2:-/}" "$1" | env DEV_WORKFLOW_WORKSPACES_ROOT="$P4/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh" 2>/dev/null; }
+big="$(head -c 101000 /dev/zero | tr '\0' x)"
+[[ "$(p4_hook "git -C \\\"$P4R\\\" --no-pager commit -m x # $big")" == *'"ask"'* ]] && ok "P2 large command: long option and spaced -C path" || bad "P2 large command: long option and spaced -C path"
+[[ "$(LC_ALL=en_US.UTF-8 p4_hook "$(printf 'echo caf\351; git commit -m x # %s' "$big")" "$P4R")" == *'"ask"'* ]] && ok "P2 large command with invalid byte" || bad "P2 large command with invalid byte"
+[[ "$(p4_hook 'bash --rcfile f -c \"git commit\"' "$P4R")" == *'"ask"'* ]] && ok "P2 --rcfile value is not the script name" || bad "P2 --rcfile value is not the script name"
+rm -rf "$P4"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

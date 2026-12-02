@@ -46,18 +46,20 @@ SELF_REPO=0
 
 diff_txt=""
 if [[ -n "$RANGE" ]]; then
-  diff_txt="$(git -C "$REPO" diff -U0 "$RANGE" 2>/dev/null || true)"
+  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 "$RANGE" --)" || { echo "ERROR: cannot diff range: $RANGE" >&2; exit 2; }
 elif [[ "$STAGED" -eq 1 ]]; then
-  diff_txt="$(git -C "$REPO" diff --cached -U0 2>/dev/null || true)"
+  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0)" || { echo "ERROR: git diff --cached failed" >&2; exit 2; }
 else
-  diff_txt="$(git -C "$REPO" diff HEAD -U0 2>/dev/null || true)"
+  # Before the first commit there is no HEAD: the staged diff is the whole change.
+  if git -C "$REPO" rev-parse -q --verify HEAD >/dev/null; then base=HEAD; else base=--cached; fi
+  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0)" || { echo "ERROR: git diff failed" >&2; exit 2; }
   # `git diff HEAD` omits untracked files: a brand-new file holding a secret or
   # a focused test would otherwise pass. Append them as /dev/null diffs.
   while IFS= read -r -d "" untracked; do
     # Same carve-out as hook-stop.sh: workflow notes may quote the patterns.
     [[ "$untracked" =~ (^|/)(worklogs|\.workspaces|\.experience)/ ]] && continue
     diff_txt="$diff_txt
-$(git -C "$REPO" diff --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | awk -v p="$untracked" '/^\+\+\+ b\//{print "+++ b/" p; next} {print}' || true)"
+$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | LC_ALL=C awk -v p="$untracked" '/^\+\+\+ b\//{print "+++ b/" p; next} {print}' || true)"
   done < <(cd "$REPO" && git ls-files -z --others --exclude-standard 2>/dev/null)
 fi
 
@@ -68,7 +70,11 @@ _scan_diff() {
   local txt="$1"
   [[ -n "$txt" ]] || return 0
   local hits
-  hits="$(printf '%s\n' "$txt" | awk -v allow_con="$ALLOW_CONSOLE" -v strict="$STRICT" -v self_repo="$SELF_REPO" -v secret_ere="$DW_SECRET_ERE" '
+  # grep, not awk, matches secrets: older mawk (Ubuntu 22.04) has no {n} intervals.
+  local secret_lines
+  secret_lines="$({ LC_ALL=C grep -anE "$DW_SECRET_ERE" <<<"$txt" || true; } | LC_ALL=C cut -d: -f1 | tr '\n' ' ')"
+  hits="$(printf '%s\n' "$txt" | LC_ALL=C awk -v allow_con="$ALLOW_CONSOLE" -v strict="$STRICT" -v self_repo="$SELF_REPO" -v secret_lines="$secret_lines" '
+    BEGIN { n = split(secret_lines, a, " "); for (i = 1; i <= n; i++) secret[a[i]] = 1 }
     # The plugin checker sources and suites quote the patterns they hunt for.
     function self_file(f) { return self_repo == 1 && f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|bin\/lib\/secrets\.sh|tests\/[^\/]+\.sh|fixtures\/.*)$/ }
     function is_assert(l) { return l ~ /(expect\(|assert|should[. ]|\.to(Be|Equal|Have|Match|Throw)|must_|refute)/ }
@@ -92,7 +98,7 @@ _scan_diff() {
       if (is_test(cur) && is_assert(line)) add[cur]++
       # Skip plugin checker/scanner definitions themselves
       if (self_file(cur)) next
-      if (line ~ ("(" secret_ere ")")) {
+      if (NR in secret) {
         print "FAIL\tsecret\t" cur "\t" line
       }
       if (line ~ /((test|it|describe|context|suite)\.only\(|(^|[^[:alnum:]_.])(fit|fdescribe)\()/) {

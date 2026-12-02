@@ -62,6 +62,16 @@ _dw_json_array() {
 _dw_json_first_str() {
   local raw="$1" key="$2"
   printf '%s' "$raw" | LC_ALL=C awk -v target="$key" '
+    function uni(hex,    k, d, v) {
+      v = 0
+      for (k = 1; k <= 4; k++) {
+        d = index("0123456789abcdef", tolower(substr(hex, k, 1)))
+        if (!d) return "u" hex
+        v = v * 16 + d - 1
+      }
+      # ASCII is all that shell parsing needs (Go encoders escape < > & this way).
+      return (v > 0 && v < 128) ? sprintf("%c", v) : "\\u" hex
+    }
     BEGIN { ORS = "" }
     {
       s = s (NR > 1 ? " " : "") $0
@@ -79,6 +89,7 @@ _dw_json_first_str() {
             ch = substr(s, i, 1)
             if (ch == "\\") {
               nxt = (i < n ? substr(s, i + 1, 1) : "")
+              if (nxt == "u") { str = str uni(substr(s, i + 2, 4)); i += 6; continue }
               if (nxt == "n") str = str "\n"
               else if (nxt == "r") str = str "\r"
               else if (nxt == "t") str = str "\t"
@@ -103,6 +114,7 @@ _dw_json_first_str() {
                 ch = substr(s, j, 1)
                 if (ch == "\\") {
                   nxt = (j < n ? substr(s, j + 1, 1) : "")
+                  if (nxt == "u") { val = val uni(substr(s, j + 2, 4)); j += 6; continue }
                   if (nxt == "n") val = val "\n"
                   else if (nxt == "r") val = val "\r"
                   else if (nxt == "t") val = val "\t"

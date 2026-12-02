@@ -13,6 +13,8 @@ source "$SCRIPT_DIR/lib/json.sh"
 source "$SCRIPT_DIR/lib/trivial.sh"
 # shellcheck source=lib/secrets.sh
 source "$SCRIPT_DIR/lib/secrets.sh"
+# shellcheck source=lib/bounded.sh
+source "$SCRIPT_DIR/lib/bounded.sh"
 
 payload="$(cat || true)"
 
@@ -22,7 +24,9 @@ payload="$(cat || true)"
 # a prompt is hookSpecificOutput.permissionDecision "ask". Top-level
 # {"decision":"ask"} is ignored there.
 DW_HOOK_HOST="agy"
-if printf '%s' "$payload" | grep -qE '"(hook_event_name|tool_input)"[[:space:]]*:'; then
+# Large inputs go to grep -q by here-string / process substitution: in a pipe, grep
+# exiting early kills the writer and pipefail turns a match into "no match".
+if grep -qE '"(hook_event_name|tool_input)"[[:space:]]*:' <<<"$payload"; then
   DW_HOOK_HOST="claude"
 fi
 allow_out() {
@@ -39,24 +43,51 @@ ask_out() {
 }
 
 [[ -n "$payload" ]] || allow_out
+# Fast path: the JSON/shell parsers below are quadratic, and without "git" there is
+# nothing to guard.
+# Quotes/backslashes are dropped first so g''it or g\it do not slip past.
+LC_ALL=C grep -qi git < <(LC_ALL=C tr -d "\"'\\\\" <<<"$payload") || allow_out
 
-cmd="$(_dw_json_first_str "$payload" "CommandLine")"
-if [[ -z "$cmd" ]]; then
-  cmd="$(_dw_json_first_str "$payload" "command")"
+# Oversized payloads would outlast the hook timeout in the awk parsers (and a timeout
+# lets the command through), so they get a linear, deliberately coarse scan instead.
+DW_BIG=0
+if [[ "${#payload}" -gt 100000 ]]; then
+  DW_BIG=1
+  cmd=""
+  cwd="$(LC_ALL=C sed -nE 's/.*"cwd"[[:space:]]*:[[:space:]]*"([^"\\]*)".*/\1/p' <<<"$payload")"
+else
+  cmd="$(_dw_json_first_str "$payload" "CommandLine")"
+  if [[ -z "$cmd" ]]; then
+    cmd="$(_dw_json_first_str "$payload" "command")"
+  fi
+  cwd="$(_dw_json_first_str "$payload" "cwd")"
 fi
-cwd="$(_dw_json_first_str "$payload" "cwd")"
 
 # Quote-aware parser: inspects all unquoted shell segments, skips env/wrapper prefixes,
 # handles /usr/bin/git + git -C <dir>, and prioritizes push (G8) over commit (G7).
 _extract_git_info() {
-  printf '%s' "$1" | awk '
+  printf '%s' "$1" | LC_ALL=C awk '
     # Split a shell string on unquoted ; newline && || | and append to segs[].
-    function split_segs(s,    n, i, c, nxt, in_sq, in_dq, seg) {
+    function split_segs(s,    n, i, c, nxt, in_sq, in_dq, seg, word) {
       n = length(s); in_sq = 0; in_dq = 0; seg = ""
       for (i = 1; i <= n; i++) {
         c = substr(s, i, 1)
         nxt = (i < n ? substr(s, i+1, 1) : "")
-        if (!in_sq && c == "\\") { seg = seg c nxt; i++; continue }
+        if (c == "$" && nxt == "\047" && !in_sq && !in_dq) {
+          word = ""
+          for (i += 2; i <= n && substr(s, i, 1) != "\047"; i++) {
+            if (substr(s, i, 1) == "\\") { i++; continue }
+            word = word substr(s, i, 1)
+          }
+          seg = seg "\047" word "\047"
+          continue
+        }
+        if (!in_sq && c == "\\") { if (nxt != "\n") seg = seg c nxt; i++; continue }
+        # Unquoted comment: skip to end of line so its quotes do not open a string.
+        if (c == "#" && !in_sq && !in_dq && (i == 1 || substr(s, i-1, 1) ~ /[ \t\n;&|]/)) {
+          while (i < n && substr(s, i+1, 1) != "\n") i++
+          continue
+        }
         if (c == "\047" && !in_dq) { in_sq = !in_sq; seg = seg c; continue }
         if (c == "\"" && !in_sq) { in_dq = !in_dq; seg = seg c; continue }
         if (!in_sq && !in_dq) {
@@ -65,18 +96,62 @@ _extract_git_info() {
             sc++; segs[sc] = seg; seg = ""; i++; continue
           }
           if (c == "|") { sc++; segs[sc] = seg; seg = ""; continue }
+          # Background "&" separates commands; ">&" and "&>" are redirections.
+          if (c == "&" && nxt != ">" && seg !~ /[<>]$/) { sc++; segs[sc] = seg; seg = ""; continue }
         }
         seg = seg c
       }
       if (seg != "") { sc++; segs[sc] = seg }
     }
+    # Queue a nested command line: it starts in the current cd and cannot leak its own.
+    function child_shell(code) {
+      segs[++sc] = "("
+      segs[++sc] = "cd-reset \"" wd "\""
+      split_segs(code)
+      segs[++sc] = ")"
+    }
     BEGIN { has_commit = 0; commit_c = ""; commit_all = 0; has_push = 0; push_c = "" }
-    {
-      sc = 0
-      split_segs($0)
+    { line[NR] = $0 }
+    END {
+      # Whole command at once (quotes span lines). Heredoc bodies are data, not
+      # commands, unless they feed a shell.
+      sc = 0; all = ""
+      for (i = 1; i <= NR; i++) {
+        l = line[i]
+        all = all (all != "" ? "\n" : "") l
+        if (!match(l, /(^|[^<])<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*/)) continue
+        word = substr(l, RSTART, RLENGTH)
+        dash = (word ~ /<<-/)
+        sub(/^.*<<-?[[:space:]]*["\047]?/, "", word)
+        end = 0
+        for (j = i + 1; j <= NR; j++) {
+          t = line[j]; if (dash) sub(/^\t+/, "", t)
+          if (t == word) { end = j; break }
+        }
+        if (!end) continue
+        if (l ~ /(^|[;&|\/[:space:]])(ba|z)?sh([[:space:]][^|;&]*)?<</ ||
+            l ~ /\|[[:space:]]*([^[:space:]|;&]*\/)?(ba|z)?sh([[:space:];&]|$)/ ||
+            l ~ /(^|[;&|[:space:]])(source|\.)[[:space:]]+\/dev\/stdin/) {
+          # A shell body is parsed on its own so its quotes cannot leak past the terminator.
+          split_segs(all); all = ""
+          body = ""
+          for (j = i + 1; j < end; j++) body = body line[j] "\n"
+          segs[++sc] = "("; split_segs(body); segs[++sc] = ")"
+        }
+        i = end
+      }
+      split_segs(all)
 
+      wd = ""; depth = 0; closes = 0
       for (idx = 1; idx <= sc; idx++) {
+        while (closes > 0 && depth > 0) { wd = stack[depth--]; closes-- }
+        if (env_cd) { wd = env_saved; env_cd = 0 }
         seg = segs[idx]
+        # Unquoted parens open/close subshells: cd inside one stays inside it.
+        bare = seg
+        gsub(/\\./, "", bare); gsub(/"[^"]*"|\047[^\047]*\047/, "", bare)
+        for (o = gsub(/\(/, "", bare); o > 0; o--) stack[++depth] = wd
+        closes = gsub(/\)/, "", bare)
         # Tokenize segment preserving quotes for clean stripping
         tc = 0; tok_in_sq = 0; tok_in_dq = 0; cur = ""; has_tok = 0
         m = length(seg)
@@ -96,8 +171,28 @@ _extract_git_info() {
 
         j = 1
         while (j <= tc) {
+          # Subshell / command-substitution openers: "(git", "x=$(git".
+          sub(/^([A-Za-z_][A-Za-z0-9_]*=)?\$?\(+/, "", tok[j])
           t = tok[j]
-          if (t ~ /^[A-Za-z_][A-Za-z0-9_]*=.*/ || t == "env" || t == "command" || t == "rtk" || t == "bypass" || t == "sudo" || t == "nohup" || t == "time" || t == "nice") {
+          # Redirections before the command: ">log git", "2> f git".
+          if (t ~ /^([0-9]*|&)[<>]/) { j += (t ~ /^([0-9]*|&)[<>&|]+$/ ? 2 : 1); continue }
+          # "case x in pat) cmd": skip through the pattern.
+          if (t == "case") { while (j <= tc && tok[j] !~ /\)$/) j++; j++; continue }
+          # A later case arm: "pat) cmd".
+          if (t ~ /^[^()]*\)$/) { j++; continue }
+          # Wrappers that take their own flags before the real command.
+          if (t == "env" || t == "xargs" || t == "exec" || t == "sudo") {
+            j++
+            # Which flags take a value depends on the wrapper.
+            takes = (t == "env" ? "^-[uCS]$" : t == "sudo" ? "^-[ugChp]$" : t == "exec" ? "^-a$" : "^-[nPILsdE]$")
+            while (j <= tc && tok[j] ~ /^-/) {
+              if (t == "env" && tok[j] == "-C" && j < tc) { env_saved = wd; env_cd = 1; wd = (tok[j+1] ~ /^[\/~]/ || wd == "") ? tok[j+1] : wd "/" tok[j+1] }
+              j += (tok[j] ~ takes ? 2 : 1)
+            }
+            continue
+          }
+          if (t == "" || t == "{" || t == "!" || t == "if" || t == "then" || t == "else" || t == "elif" || t == "while" || t == "until" || t == "do") { j++; continue }
+          if (t ~ /^[A-Za-z_][A-Za-z0-9_]*=.*/ || t == "command" || t == "rtk" || t == "bypass" || t == "nohup" || t == "time" || t == "nice") {
             j++; continue
           }
           if (t == "timeout" && j + 1 <= tc && tok[j+1] ~ /^[0-9]+([smhd]?)$/) {
@@ -108,8 +203,29 @@ _extract_git_info() {
         if (j > tc) continue
         cmd_bin = tok[j]
         sub(/^.*\//, "", cmd_bin)
-        if ((cmd_bin == "sh" || cmd_bin == "bash" || cmd_bin == "zsh") && j + 2 <= tc && (tok[j+1] == "-c" || tok[j+1] == "-lc")) {
-          split_segs(tok[j+2])
+        # macOS filesystems are case-insensitive: "GIT" runs git.
+        if (tolower(cmd_bin) == "git") cmd_bin = "git"
+        if (cmd_bin == "cd-reset" && j < tc) { wd = tok[j+1]; continue }
+        if (cmd_bin == "cd" && j < tc) {
+          d = tok[j+1]; sub(/\)+$/, "", d)
+          if (d == "-") wd = ""
+          else if (d ~ /^[\/~]/ || wd == "") wd = d
+          else wd = wd "/" d
+          continue
+        }
+        if (cmd_bin == "sh" || cmd_bin == "bash" || cmd_bin == "zsh") {
+          # Options end at the first operand (a script name); -o/-O take a value.
+          for (k = j + 1; k < tc; k++) {
+            if (tok[k] ~ /^-[A-Za-z]*c$/) { child_shell(tok[k+1]); break }
+            if (tok[k] ~ /^[-+][A-Za-z]*[oO]$/ || tok[k] ~ /^--(rcfile|init-file)$/) { k++; continue }
+            if (tok[k] !~ /^[-+]/) break
+          }
+          continue
+        }
+        if (cmd_bin == "eval" && j < tc) {
+          rest = tok[j+1]
+          for (k = j + 2; k <= tc; k++) rest = rest " " tok[k]
+          child_shell(rest)
           continue
         }
         if (cmd_bin != "git") continue
@@ -124,6 +240,11 @@ _extract_git_info() {
             k += 2; continue
           }
           if (t ~ /^-/) { k++; continue }
+          sub(/\)+$/, "", t)
+          if (t == "push" || t == "commit") {
+            if (cdir == "") cdir = wd
+            else if (wd != "" && cdir !~ /^[\/~]/) cdir = wd "/" cdir
+          }
           if (t == "push") { has_push = 1; push_c = cdir; break }
           if (t == "commit") {
             has_commit = 1; commit_c = cdir
@@ -153,7 +274,20 @@ _extract_git_info() {
   '
 }
 
-info="$(_extract_git_info "$cmd" || true)"
+if [[ "$DW_BIG" -eq 1 ]]; then
+  big_commit=0; big_push=0
+  # JSON-escaped quotes (\") are allowed between git and the subcommand.
+  LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]]commit' <<<"$payload" && big_commit=1
+  LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]]push' <<<"$payload" && big_push=1
+  big_dir="$(LC_ALL=C grep -oE 'git -C (\\"[^"\\]+\\"|[^ ;&|"\\]+)( +-[A-Za-z-]+( +[^ ;&|"\\-][^ ;&|"\\]*=[^ ;&|"\\]*)?)* +(commit|push)' <<<"$payload" || true)"
+  big_dir="${big_dir%%$'\n'*}"; big_dir="${big_dir#git -C }"
+  # A quoted path may itself contain " -", so cut at its closing quote.
+  q='\"'; if [[ "$big_dir" == "$q"* ]]; then big_dir="${big_dir#"$q"}"; big_dir="${big_dir%%"$q"*}"; else big_dir="${big_dir%% *}"; fi
+  info=""
+  [[ "$big_commit$big_push" == "00" ]] || info="$big_commit"$'\t'"$big_dir"$'\t0\t'"$big_push"$'\t'"$big_dir"
+else
+  info="$(_extract_git_info "$cmd" || true)"
+fi
 [[ -n "$info" ]] || allow_out
 # Fields are tab-separated and cdir fields may be empty: split by hand, since
 # `read` with IFS=$'\t' would collapse empty fields.
@@ -165,6 +299,8 @@ push_c="${rest#*$'\t'}"
 [[ "$has_commit" == "1" ]] || has_commit=0
 [[ "$commit_all" == "1" ]] || commit_all=0
 [[ "$has_push" == "1" ]] || has_push=0
+commit_c="$(_dw_expand_tilde "$commit_c")"
+push_c="$(_dw_expand_tilde "$push_c")"
 [[ "$has_commit" -eq 1 || "$has_push" -eq 1 ]] || allow_out
 
 if [[ -n "$cwd" && -d "$cwd" ]]; then
@@ -191,7 +327,11 @@ if [[ "$has_push" -eq 1 ]]; then
     ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
     worklog="$DEV_WORKFLOW_WORKLOG_DIR"
     if ! _is_trivial_p2 "$worklog"; then
-      if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
+      gate_rc=0
+      dw_run_bounded "${DEV_WORKFLOW_HOOK_GATE_SECONDS:-18}" "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict || gate_rc=$?
+      if [[ "$gate_rc" -eq 124 ]]; then
+        ask_out "dev-workflow: gate G8 for $ticket did not finish in time. Run /dev-workflow:check $ticket G8 --strict yourself, or confirm push anyway."
+      elif [[ "$gate_rc" -ne 0 ]]; then
         ask_out "dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
       fi
     fi
@@ -209,10 +349,10 @@ if [[ "$has_commit" -eq 1 ]]; then
 
     # Secret scan runs for every lane (Trivial included). `commit -a/--all` also
     # commits tracked unstaged edits, so scan those too.
-    staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
+    staged_diff="$(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0 2>/dev/null || true)"
     if [[ "$commit_all" == "1" ]]; then
       staged_diff="$staged_diff
-$(git diff -U0 2>/dev/null || true)"
+$(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/null || true)"
     fi
     # Same carve-out as diff-hygiene.sh: in this plugin's own repo, the checker
     # sources, suites and fixtures quote the secret patterns on purpose.
@@ -223,13 +363,14 @@ $(git diff -U0 2>/dev/null || true)"
         !skip { print }
       ')"
     fi
-    if [[ -n "$staged_diff" ]] && printf '%s\n' "$staged_diff" | sed -nE 's/^\+([^+]|$)/\1/p' | grep -qE "$DW_SECRET_ERE"; then
+    if [[ -n "$staged_diff" ]] && LC_ALL=C grep -aqE "$DW_SECRET_ERE" < <(LC_ALL=C sed -nE '/^\+\+\+ (a\/|b\/|\/dev\/null)/d; s/^\+//p' <<<"$staged_diff"); then
       ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
     fi
 
     if ! _is_trivial_p2 "$worklog"; then
       if [[ -f "$worklog/06-review-qa.md" ]]; then
         open_p0p1="$(awk -F'|' '
+      { gsub(/\\\|/, "/") }
           /^##.*Code review findings/ { in_f=1; next }
           /^##[[:space:]]/ && in_f { in_f=0 }
           in_f && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
@@ -242,8 +383,11 @@ $(git diff -U0 2>/dev/null || true)"
           }
           in_f && sc && st && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
             sev=$sc; stat=$st
-            gsub(/`/, "", sev); gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
-            gsub(/`/, "", stat); gsub(/^[[:space:]]+|[[:space:]]+$/, "", stat)
+            gsub(/[`*]/, "", sev)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
+            gsub(/[`*]/, "", stat); gsub(/^[[:space:]]+|[[:space:]]+$/, "", stat)
+            sev = tolower(sev)
+            if (sev !~ /^p0\/p1\/p2$/ && match(sev, /(^|[^a-z0-9])p[012]([^a-z0-9]|$)/)) { sev = substr(sev, RSTART, RLENGTH); gsub(/[^p012]/, "", sev) }
             if ((tolower(sev)=="p0" || tolower(sev)=="p1") && tolower(stat) !~ /^(fixed|skipped|deferred)$/) c++
           }
           END { print c+0 }

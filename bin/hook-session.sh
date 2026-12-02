@@ -57,13 +57,13 @@ if [[ -x "$PLUGIN_DIR/bin/experience-log.sh" ]]; then
   else
     summary="$("$PLUGIN_DIR/bin/experience-log.sh" summary --min-tickets 2 --json 2>/dev/null || true)"
   fi
-  if printf '%s' "$summary" | grep -qF '"patterns":[{'; then
+  if grep -qF '"patterns":[{' <<<"$summary"; then
     nudge=" Recurring Harness² telemetry patterns detected — consider running /dev-workflow:evolve."
   fi
 fi
 
 msg="dev-workflow Harness² agent is active (Level-1 Propose->Probe->Compose, 5-pillar anti-drift guardrails, parallel wave mini-tasks + independent peer review via bin/mini-task.sh, DEV_WORKFLOW_TELEMETRY=1). Manual /dev-workflow:<stage> skills remain on-demand.${nudge}"
-if [[ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]] || printf '%s' "${payload:-}" | grep -q '"hook_event_name"'; then
+if [[ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]] || grep -q '"hook_event_name"' <<<"${payload:-}"; then
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":%s}}\n' "$(_dw_json_escape "$msg")"
 else
   printf '{"injectSteps":[{"systemMessage":%s}]}\n' "$(_dw_json_escape "$msg")"

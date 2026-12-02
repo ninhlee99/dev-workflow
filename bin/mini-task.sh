@@ -277,7 +277,7 @@ cmd_init() {
       "$DEV_WORKFLOW_PROJECT_HOME" "$DEV_WORKFLOW_PROJECT_HOME" "$ticket"
     return 0
   fi
-  resolve_worklog_vars "$ticket" "$project"
+  resolve_worklog_vars "$ticket" "$project" || { echo "ERROR: worklog not found for ticket=$ticket" >&2; exit 2; }
   local wdir="$DEV_WORKFLOW_WORKLOG_DIR"
   mkdir -p "$wdir/mini-tasks"
   _write_shared_context "$wdir/shared-context.md" "$ticket"
@@ -511,7 +511,7 @@ cmd_merge() {
     esac
   done
   [[ -n "$ticket" ]] || { echo "Usage: $(basename "$0") merge <Ticket> [--project <slug>] [--sha <sha>]" >&2; exit 2; }
-  resolve_worklog_vars "$ticket" "$project"
+  resolve_worklog_vars "$ticket" "$project" || { echo "ERROR: worklog not found for ticket=$ticket" >&2; exit 2; }
   local wdir="$DEV_WORKFLOW_WORKLOG_DIR"
   local mt_dir="$wdir/mini-tasks"
   cmd_verify_dir "$mt_dir"
@@ -631,7 +631,7 @@ EOF
         tid = (sp > 0 ? substr(rest, 1, sp - 1) : rest)
         if (tid in tids) { skip = 1; next }
       }
-      skip && /^#{2,3}[[:space:]]/ { skip = 0 }
+      skip && /^###?[[:space:]]/ { skip = 0 }
       skip { next }
       /^\|/ {
         drop_row = 0
@@ -675,6 +675,7 @@ cmd_dag_check() {
   [[ -n "$file" && -f "$file" ]] || { echo "FAIL: missing plan or epic-map file: $file" >&2; exit 2; }
   local err
   err="$(awk -F'|' '
+      { gsub(/\\\|/, "/") }
     function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); gsub(/`/, "", s); return s }
     /^#+[[:space:]]/ { hdr = 0; id_col = 0; wave_col = 0; dep_col = 0; next }
     $0 ~ /^\|/ && !hdr {
@@ -765,7 +766,7 @@ cmd_peers() {
     esac
   done
   [[ -n "$ticket" ]] || { echo "Usage: $(basename "$0") peers <Ticket> [--project <slug>] [--wave N --entry \"MT-ID|agent-id|role|files\"] [--clear]" >&2; exit 2; }
-  resolve_worklog_vars "$ticket" "$project"
+  resolve_worklog_vars "$ticket" "$project" || { echo "ERROR: worklog not found for ticket=$ticket" >&2; exit 2; }
   local sc="$DEV_WORKFLOW_WORKLOG_DIR/shared-context.md"
   if [[ ! -f "$sc" ]]; then
     mkdir -p "$DEV_WORKFLOW_WORKLOG_DIR/mini-tasks"

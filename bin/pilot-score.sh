@@ -21,7 +21,7 @@ req() {
     echo "FAIL: missing/invalid $k in Scores (machine) block" >&2
     exit 1
   fi
-  echo "$v"
+  echo "$((10#$v))"
 }
 
 bm=$(req baseline_miss_spec)

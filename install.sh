@@ -112,17 +112,32 @@ prepare_source() {
   done
 }
 
+# The installer only creates symlinks and files. A real directory is someone's data
+# unless it is empty or an old thin pointer (nothing in it but SKILL.md).
+foreign_dir() {
+  [[ -d "$1" && ! -L "$1" && -n "$(ls -A "$1")" && "$(ls -A "$1")" != "SKILL.md" ]]
+}
+
+# Remove an old host-dir entry; returns 1 when it must be left in place.
+remove_entry() {
+  if foreign_dir "$1"; then
+    echo "  WARNING: preserved directory the installer did not create: $1" >&2
+    return 1
+  fi
+  rm -rf "$1"
+}
+
 install_stage_links() {
   local dest_root="$1" label="$2" s src dest
   mkdir -p "$dest_root"
   for s in "${STAGES[@]}"; do
     src="$PLUGIN_DIR/skills/$s"
     dest="$dest_root/dev-workflow-$s"
-    rm -rf "$dest"
+    remove_entry "$dest" || continue
     ln -sfn "$src" "$dest"
     echo "  [$label] dev-workflow-$s -> $src"
   done
-  rm -rf "$dest_root/dev-workflow-qa"
+  remove_entry "$dest_root/dev-workflow-qa" || true
 }
 
 # Slash commands are generated from skills/ — the plugin ships no commands/ dir.
@@ -200,11 +215,24 @@ install_vendored_skills_if_missing() {
   done
 }
 
+# ln -sfn onto a real directory would nest a link inside it (self-link when the
+# clone already lives there), so leave real directories alone.
+link_plugin() {
+  local dest="$1"
+  if [[ -d "$dest" && ! -L "$dest" ]]; then
+    if [[ "$(cd "$dest" && pwd -P)" != "$(cd "$PLUGIN_DIR" && pwd -P)" ]]; then
+      echo "  WARNING: $dest is a real directory, not linked; remove it and rerun install" >&2
+    fi
+    return 0
+  fi
+  ln -sfn "$PLUGIN_DIR" "$dest"
+}
+
 install_claude() {
   echo "==> Claude Code"
   mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands" "$HOME/.claude/agents"
-  ln -sfn "$PLUGIN_DIR" "$HOME/.claude/skills/dev-workflow-plugin"
-  ln -sfn "$PLUGIN_DIR" "$HOME/.claude/plugins/dev-workflow"
+  link_plugin "$HOME/.claude/skills/dev-workflow-plugin"
+  link_plugin "$HOME/.claude/plugins/dev-workflow"
   local af aname ctools
   for af in "$PLUGIN_DIR"/agents/*.md; do
     [[ -f "$af" ]] || continue
@@ -233,7 +261,7 @@ install_cursor() {
   echo "==> Cursor"
   mkdir -p "$HOME/.cursor/commands" "$HOME/.cursor/skills"
   install_stage_commands "$HOME/.cursor/commands" "cursor-command"
-  rm -rf "$HOME/.cursor/skills/dev-workflow"
+  remove_entry "$HOME/.cursor/skills/dev-workflow" || true
   install_stage_links "$HOME/.cursor/skills" "cursor-skill"
   install_vendored_skills_if_missing "$HOME/.cursor/skills" "cursor-skill"
   echo "  Restart/reload Cursor, then run /dev-workflow:status"
@@ -243,7 +271,7 @@ install_codex_marketplace_seed() {
   local marketplace_root="$HOME/.agents/plugins"
   local marketplace="$marketplace_root/marketplace.json"
   mkdir -p "$marketplace_root/plugins"
-  ln -sfn "$PLUGIN_DIR" "$marketplace_root/plugins/dev-workflow"
+  link_plugin "$marketplace_root/plugins/dev-workflow"
   if [[ ! -f "$marketplace" ]]; then
     cat >"$marketplace" <<'EOF'
 {
@@ -270,7 +298,7 @@ install_codex() {
   mkdir -p "$HOME/.codex/skills" "$HOME/.codex/plugins"
   install_stage_links "$HOME/.codex/skills" "codex-skill"
   install_vendored_skills_if_missing "$HOME/.codex/skills" "codex-skill"
-  ln -sfn "$PLUGIN_DIR" "$HOME/.codex/plugins/dev-workflow"
+  link_plugin "$HOME/.codex/plugins/dev-workflow"
   install_codex_marketplace_seed
   echo "  Start a new Codex task so the refreshed skills are discovered"
 }

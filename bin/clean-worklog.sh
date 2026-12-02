@@ -23,7 +23,7 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --project) SLUG_HINT="$2"; shift 2 ;;
+    --project) [[ $# -ge 2 ]] || usage; SLUG_HINT="$2"; shift 2 ;;
     --force) FORCE=1; shift ;;
     --purge) PURGE=1; shift ;;
     -h|--help) usage ;;
@@ -39,7 +39,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$TICKET" ]] || usage
-if [[ "$TICKET" == "." || "$TICKET" == ".." || "$TICKET" == */* || "$TICKET" == *..* ]]; then
+if [[ "$TICKET" == .* || "$TICKET" == */* || "$TICKET" == *..* ]]; then
   echo "ERROR: invalid Ticket_ID '$TICKET'" >&2
   exit 2
 fi
