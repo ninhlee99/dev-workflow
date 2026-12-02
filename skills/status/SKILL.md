@@ -32,9 +32,9 @@ No code changes; keep default output short.
 Report G9 structural, AUDIT semantic, and human sign-off separately. Run the checker when possible;
 never infer PASS from a checkbox alone. Include uncertainty and exactly one next command.
 
-**Audit-pending nudge.** Without a ticket, also scan `worklogs/*/INDEX.md` for tickets that are
-G9 PASS but have no AUDIT verdict recorded, and surface them as a one-line list (id + days since
-G9) — e.g. `3 ticket(s) shipped, not yet audited: TICKET-42 (6d), TICKET-51 (1d), adhoc-foo (14d)`.
+**Audit-pending nudge.** Without a ticket, read the `INFO W7 — audit-pending` line from
+`bin/check-workspace.sh` directly (do not compute days by hand) and surface it as a one-line list
+when present — e.g. `3 ticket(s) shipped, not yet audited: TICKET-42 (6d), TICKET-51 (1d), adhoc-foo (14d)`.
 
 **Harness² telemetry nudge.** Without a ticket, run `bin/experience-log.sh summary --min-tickets 2`
 when an experience log exists; if recurring patterns appear, surface a one-line hint to run

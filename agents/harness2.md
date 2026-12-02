@@ -6,7 +6,7 @@ description: >-
   model tiering (T1-LITE/T2-STD/T3-PRO), isolated verification, and telemetry learning.
 subagent: true
 mainAgent: false
-tools: [read_file, edit_file, write_file, run_command, manage_task]
+tools: [read_file, edit_file, write_file, run_command, manage_task, invoke_subagent, send_message]
 ---
 
 # dev-workflow:harness2 (Auto-Active Harness² Agent)

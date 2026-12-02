@@ -111,6 +111,42 @@ else
   pass W6 "no .dev-workflow.json (optional)"
 fi
 
+# W7 info: shipped (G9 PASS) tickets missing AUDIT verdict
+_dw_file_age_days() {
+  local f="$1" now mtime
+  now="$(date +%s)"
+  mtime="$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || echo "")"
+  if [[ "$mtime" =~ ^[0-9]+$ && "$now" -ge "$mtime" ]]; then
+    echo $(( (now - mtime) / 86400 ))
+  else
+    echo "?"
+  fi
+}
+
+if [[ -d "${HOME_P}/worklogs" ]]; then
+  audit_pending=()
+  shopt -s nullglob
+  for d in "${HOME_P}/worklogs"/*/; do
+    base="$(basename "$d")"
+    [[ "$base" == .archive ]] && continue
+    idx="${d}INDEX.md"
+    [[ -f "$idx" ]] || continue
+    if grep -qE '(☑|\[[xX]\])[[:space:]]*G9|G9[^a-zA-Z0-9]+PASS' "$idx" 2>/dev/null; then
+      if ! grep -qE '(☑|\[[xX]\])[[:space:]]*AUDIT|AUDIT[^a-zA-Z0-9]+(PASS|WAIVE|SKIP)|AUDIT CONFIRM:' "$idx" 2>/dev/null && \
+         ! { [[ -f "${d}08-semantic-audit.md" ]] && grep -qE 'AUDIT CONFIRM:' "${d}08-semantic-audit.md" 2>/dev/null; }; then
+        age_ref="$idx"
+        [[ -f "${d}07-ship.md" ]] && age_ref="${d}07-ship.md"
+        audit_pending+=("${base} ($(_dw_file_age_days "$age_ref")d)")
+      fi
+    fi
+  done
+  shopt -u nullglob
+  if [[ "${#audit_pending[@]}" -gt 0 ]]; then
+    joined="$(printf '%s, ' "${audit_pending[@]}")"
+    echo "INFO  W7 — audit-pending (${#audit_pending[@]}): ${joined%, }"
+  fi
+fi
+
 if [[ $FAILS -gt 0 ]]; then
   echo "RESULT: FAIL (${FAILS} fail, ${WARNS} warn)"
   exit 1

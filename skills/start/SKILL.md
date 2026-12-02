@@ -101,6 +101,7 @@ typing of the next command is removed.
 
 - **Execution mode:** run `bin/mini-task.sh route` and follow its `dispatch=` output — never restate
   its thresholds. `solo-inline` → sequential TDD into `05-impl-log.md` + one isolated `:review`.
+  `micro-batch` → batch 2–4 low-complexity edits (`<= 15` lines) into 1 worker.
   `parallel-workers` → `bin/mini-task.sh init` (`shared-context.md`), `dag-check`, disjoint Waves,
   per-task `--stage mini-review` + `verify`, then `merge`.
 - **Phase checkpoints:** after G3/G6 keep only `INDEX.md`, `shared-context.md`, `04-plan.md` in focus.

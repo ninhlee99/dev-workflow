@@ -52,6 +52,33 @@ DEV_WORKFLOW_WORKSPACES_ROOT="$PLUGIN_DIR/fixtures" "$PLUGIN_DIR/bin/check-gates
 "$PLUGIN_DIR/bin/pilot-score.sh" "$PLUGIN_DIR/fixtures/workspaces/demo/pilot/PILOT-v0.4.md" >/dev/null
 echo "PASS: workspace, strict G9, pilot-score"
 
+echo "==> 4b. Host manifest & bundle parity"
+base_ver="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PLUGIN_DIR/plugin.json" | head -1)"
+[[ -n "$base_ver" ]] || { echo "FAIL: missing version in plugin.json" >&2; exit 1; }
+for mf in "$PLUGIN_DIR"/.claude-plugin/plugin.json "$PLUGIN_DIR"/.claude-plugin/marketplace.json \
+  "$PLUGIN_DIR"/.codex-plugin/plugin.json "$PLUGIN_DIR"/.cursor-plugin/plugin.json \
+  "$PLUGIN_DIR"/.cursor-plugin/marketplace.json "$PLUGIN_DIR"/hosts/antigravity/plugin.json; do
+  [[ -f "$mf" ]] || continue
+  while IFS= read -r v; do
+    [[ "$v" == "$base_ver" ]] || { echo "FAIL: version $v != $base_ver in ${mf#"$PLUGIN_DIR"/}" >&2; exit 1; }
+  done < <(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$mf")
+done
+for hf in "$PLUGIN_DIR/hooks.json" "$PLUGIN_DIR/.claude-plugin/hooks.json" "$PLUGIN_DIR/hosts/antigravity/hooks.json"; do
+  [[ -f "$hf" ]] || continue
+  while IFS= read -r cmd; do
+    rel="${cmd#\$\{CLAUDE_PLUGIN_ROOT\}/}"
+    rel="${rel#./}"
+    [[ -x "$PLUGIN_DIR/$rel" ]] || { echo "FAIL: hook target not executable ($cmd) in ${hf#"$PLUGIN_DIR"/}" >&2; exit 1; }
+  done < <(sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$hf")
+done
+for sub in bin rules agents references templates hooks.json; do
+  if ! diff -rq "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
+    echo "FAIL: hosts/antigravity/$sub out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
+    exit 1
+  fi
+done
+echo "PASS: manifest & bundle parity (v$base_ver)"
+
 if [[ "$SKIP_SUITES" -eq 0 && "${DEV_WORKFLOW_IN_EVAL:-0}" -eq 0 ]]; then
   export DEV_WORKFLOW_IN_EVAL=1
   echo "==> 5. Full test suites"
