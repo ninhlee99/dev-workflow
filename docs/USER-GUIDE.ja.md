@@ -159,8 +159,11 @@ AIが間違っている、またはspecが変わった場合は`/dev-workflow:co
 /dev-workflow TICKET-123 https://your-tracker/TICKET-123
 ```
 
-AIは一度だけ分析し、一度だけ質問し、**最初の本当の停止点**まで実行する。各stageを手動で実行することもできる
-（下記）。
+AIは初回コマンドで`Chat locale`を自動検出し（`locale: <code>`でいつでも変更可 — 初回ターンを止めない）、
+一度分析（`Bug`は必要に応じて再現probeを実行）して一度質問した後、`:plan` → `:build` → 独立`:review`
+→ `:fix?`（最大2回）→ `:test` → `:check`まで連続実行する。**P1/P2**ではStep 2の返信内で`CONFIRM G3`も
+まとめて承認でき（例: `"1a, 2b — ok <name>"`）、最後にship+auditの統合サマリーで1回だけサインオフできる
+（**P0**は従来どおり個別確認を維持）。各stageを手動で実行することもできる（下記）。
 
 **本当にtrivialな修正はその1回の質問すらスキップする。** チケットがRisk=P2で、≤1ファイル、≤5行、
 公開識別子（関数/route/API/カラム名）を変更せず、duplicate-scanがクリーン（同期すべき他の出現箇所が
@@ -364,6 +367,7 @@ CLI:
 
 | コマンド | いつ使うか | あなたが提供する必要があるもの |
 |---------|-------------|------------------|
+| `:decompose` | Epic規模の依頼（複数repo、Type混在、>4 claims） | Epicの説明またはpath |
 | `:learning` | 新しいプロジェクト / 空のknowledge | Briefまたはpath |
 | `:coaching` | AIが間違っている / specが変わった | Topic + correction |
 | `:start` | チケットを開始 | Ticket IDは任意（省略時は導出）; + URL |
@@ -380,6 +384,7 @@ CLI:
 | `:audit` | 意味論的整合性 + 人によるサインオフ | Ticket ID（G9 PASS後） |
 | `:clean` | チケットworklogをアーカイブ/削除 | Ticket ID; 任意で`--force` / `--purge` |
 | `:status` | 今どこにいるか？ | Ticket ID（任意） |
+| `:evolve` | Harness² テレメトリ分析 & skill/rule の安全な進化 | 任意で `--project <slug>` または `--plugin` |
 | `:feedback` | dev-workflowのバグ/不満点を報告 | 自由記述 |
 
 Ticket IDがない？`:start`/`:spec`/`:clarify`/`:plan`/`:build`はそれでも実行される — 何も拒否されない。

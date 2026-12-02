@@ -15,8 +15,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; a missing, UNCLEAR, or INCOHERENT pair can never PASS.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Verify the worklog's own claims agree with each other — not a second code review, not a second
 clarify check. Both of those must already have structurally passed.
@@ -28,29 +27,30 @@ and ask the user to run it first if unclear.
 
 **Small-P1 exception.** Check `references/risk.md` "Small-P1 audit exception" first. If Risk=P1
 and the ticket meets every condition there (single file/module, no new API/route/schema, no new
-user-visible state), say so once and offer the skip: `"Ticket nhỏ, đủ điều kiện Small-P1
-exception — bỏ qua AUDIT, chạy check --min AUDIT (không --strict) để ghi nhận, hay vẫn muốn full
-AUDIT?"` Wait for the answer; never decide silently. Risk=P0 never gets this exception regardless
-of diff size — proceed to full AUDIT below for P0, and for any P1 that doesn't meet the exception
-or where the user chose full AUDIT anyway.
+user-visible state), say so once in the user's `Chat locale` and offer the skip (e.g. in Vietnamese:
+`"Ticket nhỏ, đủ điều kiện Small-P1 exception — bỏ qua AUDIT, chạy check --min AUDIT (không --strict)
+để ghi nhận, hay vẫn muốn full AUDIT?"`). Wait for the answer; never decide silently. Risk=P0 never
+gets this exception regardless of diff size — proceed to full AUDIT below for P0, and for any P1
+that doesn't meet the exception or where the user chose full AUDIT anyway.
 
 ## Steps
 
-1. Read `references/audit.md` in full — 8 coherence pairs (C1–C8), verdict rules, anti-patterns.
-2. Load `02-spec.md` through `07-ship.md` for the ticket.
-3. For each pair, quote both sides verbatim before judging. No quote → no verdict. For C2–C4,
-   inspect the named assertion/result; topical filename similarity is insufficient.
-4. Fill `templates/08-semantic-audit.md` → worklog `08-semantic-audit.md`. Every pair's verdict and
+1. When the host supports subagents, prefer running C1–C8 cross-checking in an **isolated subagent / fresh context** reading only `references/audit.md` and `02-spec.md` through `07-ship.md` (no build/review conversation bias).
+2. Read `references/audit.md` in full — 8 coherence pairs (C1–C8), verdict rules, anti-patterns.
+3. Load `02-spec.md` through `07-ship.md` for the ticket.
+4. For each pair, quote both sides verbatim before judging (`COHERENT`/`INCOHERENT`). No quote → no verdict. For C2–C4, inspect the named assertion/result; topical filename similarity is insufficient. For absent triggers (`C5` when `Has migration? No`, `C6` when `Flag name: N/A`, `C8` when zero findings triaged), tick `☑ N/A` with a concrete `**REASON:**` (≥8 chars) — no fake quote pairs required.
+5. Fill `templates/08-semantic-audit.md` → worklog `08-semantic-audit.md`. Every pair's verdict and
    reasoning go in that pair's `**VERDICT:**`/`**REASON:**` bullet lines specifically — not the
    quoted-evidence table above them. The template shows the exact required bullet headers; use them
    verbatim rather than paraphrasing, since `check-gates.sh` looks for those literal words.
-5. Any `INCOHERENT` → print routing table (which stage owns the fix) and stop; do not silently
-   patch the audit file to make it pass.
-6. Any `UNCLEAR` → ask user directly; do not guess a verdict.
-7. When every pair is `COHERENT` or explicit `N/A` with reason, the audit is **AI-complete**, not
+6. Any `INCOHERENT` → print routing table (which stage owns the fix), log telemetry
+   (`bin/experience-log.sh record --kind audit_incoherent --project <slug> --ticket <Ticket> --pattern "<pair>" --gap "<reason>"`),
+   and stop; do not silently patch `08-semantic-audit.md` to make it pass.
+7. Any `UNCLEAR` → ask user directly; do not guess a verdict.
+8. When every pair is `COHERENT` or explicit `N/A` with reason, the audit is **AI-complete**, not
    final — ask the human sign-off: `AUDIT CONFIRM: <Ticket> <name> <YYYY-MM-DD>`, same anti-forge
    naming rule as G3 (no AI/tool names). Write it to `08-semantic-audit.md` Sign-off section.
-8. Only after human sign-off is recorded, run `check-gates.sh <Ticket> --min AUDIT --strict`; exit 0
+9. Only after human sign-off is recorded, run `check-gates.sh <Ticket> --min AUDIT --strict`; exit 0
    is required before Result PASS or a ship-final claim.
 
 ## Why human sign-off is required here specifically

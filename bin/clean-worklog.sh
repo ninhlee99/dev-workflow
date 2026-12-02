@@ -40,7 +40,10 @@ done
 
 [[ -n "$TICKET" ]] || usage
 
-WORKLOG="$(resolve_worklog_dir "$TICKET" "$SLUG_HINT" || true)"
+WORKLOG=""
+if resolve_worklog_vars "$TICKET" "$SLUG_HINT"; then
+  WORKLOG="$DEV_WORKFLOW_WORKLOG_DIR"
+fi
 if [[ -z "${WORKLOG:-}" || ! -d "$WORKLOG" ]]; then
   resolve_project_home "$SLUG_HINT" || {
     echo "ERROR: cannot resolve project home" >&2
@@ -75,7 +78,7 @@ case "$WORKLOG" in
 esac
 
 if [[ $FORCE -eq 0 ]]; then
-  if ! "$SCRIPT_DIR/check-gates.sh" "$TICKET" --project "$SLUG" --min G9 >/dev/null 2>&1; then
+  if ! DEV_WORKFLOW_TELEMETRY=0 "$SCRIPT_DIR/check-gates.sh" "$TICKET" --project "$SLUG" --min G9 >/dev/null 2>&1; then
     echo "REFUSE: ticket ${TICKET} failed G9 check. Finish :ship or re-run with --force." >&2
     echo "hint: /dev-workflow:clean ${TICKET} --force" >&2
     exit 1

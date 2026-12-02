@@ -12,8 +12,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md` and the type dispatch in `references/stage-contract.md`.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 No Ticket ID given → follow `references/task-isolation.md` "No Ticket ID given": proceed with
 this stage normally; only derive an `adhoc-<slug>` worklog name once a decision actually needs
@@ -35,11 +34,13 @@ and note `Source: self-analyzed (no upstream :spec)` next to it so later stages 
 pass never happened.
 
 Read `references/clarify-check.md` (full 5-step process: read spec+risk, classify+investigate by
-Type, write claims, write questions, ask/match/echo/re-ask).
-Write this ticket's own artifacts: `03-clarify-report.md`, `03-qa-log.md`. `03-clarify-README.md`
-is static process documentation (G2 PASS rules, forbidden shortcuts) — read it, do not fill it in
-per ticket.
-Classify claims as MATCH/NO/UNCLEAR.
+Type, write claims, write questions, ask/match/echo/re-ask). For `Type: Bug`, if static code read
+leaves a cause `INFERRED`, run a quick executable hypothesis check (minimal repro test or read-only
+query) to turn it into `OBSERVED` before asking the user.
+Write this ticket's own artifacts: `03-clarify-report.md`, `03-qa-log.md`. `references/clarify-readme.md`
+holds the static G2 PASS rules and forbidden shortcuts — read it if needed, do not copy into worklogs.
+Classify claims as MATCH/NO/UNCLEAR. For any `INFERRED` claim, record a 1-line blast-radius check
+("if wrong, what breaks?"); if it risks data loss, authz, or API breakage, promote to an open question.
 
 **Fast path — every claim already MATCH from `:spec`'s own intent Q&A.** The test is not "did
 intent already ask and answer this" (any claim can technically satisfy that) — it is **"is this
@@ -53,12 +54,13 @@ citation loses that trail. If unsure which case a claim is, default to the full 
 
 If the ticket has exactly the claim(s) `:spec` already resolved this way, running the full
 MAP→DIFF→CONFIRM→LOG conversation would just restate what `01-intent.md` already says — real
-ceremony, not real verification, on a ticket this small. Still write all three artifacts (G2 checks
-`03-clarify-report.md` exists), but the report may be a one-line-per-claim table citing
-`01-intent.md`'s answer as the MATCH evidence directly,
-skip the ask/echo conversation in the section below, and `03-qa-log.md`/`03-clarify-README.md` may
-stay minimal (no open Q&A to log). The moment any claim is NO/UNCLEAR, or a MATCH needs evidence
-`:spec` didn't already establish, drop the fast path and run the full process for that claim.
+ceremony, not real verification, on a ticket this small. Still write the per-ticket clarify
+artifacts (`03-clarify-report.md` and `03-qa-log.md`; G2 checks `03-clarify-report.md` exists,
+and `references/clarify-readme.md` remains static process docs, not per-ticket), with the report as a
+one-line-per-claim table citing `01-intent.md`'s answer as the MATCH evidence directly, skip the
+ask/echo conversation in the section below, and keep `03-qa-log.md` minimal (no open Q&A to log).
+The moment any claim is NO/UNCLEAR, or a MATCH needs evidence `:spec` didn't already establish, drop
+the fast path and run the full process for that claim.
 
 ## Ask once, in plain language — not a form to fill out
 

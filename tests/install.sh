@@ -48,7 +48,7 @@ else
   bad "--claude installs Claude only"
 fi
 
-if [[ "$(rg -l '^disable-model-invocation: false$' "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" -eq 18 ]]; then
+if [[ "$(grep -rl '^disable-model-invocation: false$' "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" -eq 19 ]]; then
   ok "all source skills permit model invocation"
 else
   bad "all source skills permit model invocation"
@@ -57,7 +57,7 @@ fi
 new_home
 if run_install --host cursor &&
    [[ -L "$TEST_HOME/.cursor/skills/dev-workflow-audit" ]] &&
-   [[ "$(find "$TEST_HOME/.cursor/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 18 ]] &&
+   [[ "$(find "$TEST_HOME/.cursor/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 19 ]] &&
    [[ -f "$TEST_HOME/.cursor/commands/dev-workflow:audit.md" ]] &&
    [[ ! -e "$TEST_HOME/.claude" ]] &&
    cmp -s "$ROOT/skills/audit/SKILL.md" "$TEST_HOME/.cursor/skills/dev-workflow-audit/SKILL.md"; then
@@ -78,7 +78,7 @@ fi
 new_home
 if run_install --host codex &&
    [[ -L "$TEST_HOME/.codex/skills/dev-workflow-audit" ]] &&
-   [[ "$(find "$TEST_HOME/.codex/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 18 ]] &&
+   [[ "$(find "$TEST_HOME/.codex/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 19 ]] &&
    [[ -L "$TEST_HOME/.codex/plugins/dev-workflow" ]] &&
    [[ -L "$TEST_HOME/.agents/plugins/plugins/dev-workflow" ]] &&
    grep -q '"path": "./plugins/dev-workflow"' "$TEST_HOME/.agents/plugins/marketplace.json" &&
@@ -100,6 +100,8 @@ fi
 new_home
 if run_install --host antigravity &&
    grep -q "plugin install $ROOT/hosts/antigravity" "$TEST_HOME/agy.calls" &&
+   [[ -L "$TEST_HOME/.gemini/config/skills/grilling" ]] &&
+   [[ -L "$TEST_HOME/.gemini/config/skills/tdd" ]] &&
    [[ ! -e "$TEST_HOME/.claude" ]]; then
   ok "Antigravity bundle is installed through agy"
 else

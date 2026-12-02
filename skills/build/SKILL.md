@@ -17,9 +17,11 @@ Apply `references/skill-quality.md`; this stage owns scoped RED→GREEN evidence
 A Senior dev handed a ticket checks the spec is confirmed before opening an editor — do the same
 here, but "checks" doesn't mean "refuses to start without one already on file":
 
-0. If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per
-   `references/locale.md` before anything else.
-1. Run `/dev-workflow:check <Ticket> [slug] G5` for awareness.
+0. Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
+1. **Trivial lane:** if `INDEX.md` carries the canonical `Trivial: <description>, duplicate-scan clean,
+   Risk=P2` line (`references/risk.md`), skip steps 2–4 — do not invoke `:plan`; make the change,
+   run the nearest test/lint, and log it on that INDEX line.
+   Otherwise run `/dev-workflow:check <Ticket> [slug] G5` for awareness.
 2. If it PASSes, build from the existing `04-plan.md` as normal.
 3. If it FAILs because `04-plan.md` doesn't exist yet (standalone `:build` call, no `:plan` run),
    **invoke `:plan` yourself** first — per the composition model, `:build` pulls in the stage it
@@ -42,14 +44,18 @@ this stage normally; only derive an `adhoc-<slug>` worklog name once a decision 
 persisting, not before.
 Print `project=… ticket=<id-or-adhoc-slug-or-empty>… worklog=… locale=…` at start.
 
-**Use TDD (required, regardless of what's installed).** Per task in `04-plan.md`: write the
-failing test from that task's test command first, run it and confirm it fails for the stated
-reason (not a setup/syntax error), then implement the minimum to make it pass. This cycle applies
-whether or not any other skill is present in the session — do not skip or water it down on a repo
-that lacks extra tooling. Log AC/claim-to-test mapping in `templates/05-impl-log.md` under **this**
-worklog, using its exact bullet headers (`**RED command + failure excerpt:**`, `**Why RED proves
-the missing behavior:**`, `**GREEN result:**`) — `check-gates.sh` looks for those literal phrases,
-so paraphrasing them (e.g. "RED evidence:") passes on content but fails the gate on wording.
+**Baseline check before editing:** run the targeted test or typecheck command from `04-plan.md` / `PROJECT.md` once before touching code so pre-existing failures are never misread as regressions or fake RED proof.
+
+**Use TDD, Anti-Drift Guardrails & Mode-Appropriate Execution (required, regardless of what's installed).**
+Read `references/parallel-dispatch.md`, `references/model-routing.md`, and `references/agent-guardrails.md`. Every task/mini-task in `04-plan.md` MUST preserve all 5 invariants (rules/scope, flow/state, business logic, sibling features, UI/UX) and never improvise around blocked contracts:
+- Run `bin/mini-task.sh route --tasks N --avg-lines L --complexity <low|med|high> --risk <P0|P1|P2>`:
+  - If `dispatch=solo-inline` (`<= 4` tasks, `<= 45` avg lines, non-P0, `complexity != high`, single-repo): run sequential TDD slices directly into `05-impl-log.md` (`**RED command + failure excerpt:**`, `**Why RED proves the missing behavior:**`, `**GREEN result:**`) and hand off to one isolated `:review` (skip per-task worker/mini-reviewer spawn tax).
+  - If `dispatch=micro-batch`: batch `2–4` tiny `<= 15`-line edits into 1 worker; record packets or `05-impl-log.md` slices.
+  - If `dispatch=parallel-workers` (`>= 5` independent tasks, `high` complexity multi-unit, `P0` multi-unit, or `>= 2` repos):
+    1. Ensure `shared-context.md` (`bin/mini-task.sh init <Ticket>`) freezes contracts, `file:line-range` targets, verified commands, and reused helpers **before** dispatching Wave 1.
+    2. Spawn Builder subagents concurrently per Wave with host-appropriate model tiers (`agy`: `flash_lite`/`flash`/`pro`; `claude`: `haiku`/`sonnet`/`opus`; `codex`: `codex-mini`/`codex-standard`/`codex-high`), passing only the compact micro-brief + `shared-context.md` path.
+    3. **Mandatory Per-Task Independent Peer Review (before handoff):** for every delegated task/mini-task, dispatch an **isolated Reviewer subagent** (`--stage mini-review`) reading only `shared-context.md` contracts, `Owned files` diff, and packet `RED`/`GREEN` to hunt bugs (`500`/nil, `missing`, `injection`, `case`, weak assertions). Any bug must be fixed + re-verified before `Review verdict: PASS` and `bin/mini-task.sh verify` (`<= 6`-line return).
+    4. After each Wave, run `bin/mini-task.sh verify-dir <worklog>/mini-tasks` (auto-escalate via `--retry 2` on failure) and `bin/mini-task.sh merge <Ticket> [--sha <sha>]` so `Shared discovery` feeds downstream waves and verified slices populate `05-impl-log.md`. Then run global regression + static checks before closing G6.
 
 **Watch for RED-for-the-wrong-reason on validation-throwing functions specifically.** When a task
 adds a function that validates by throwing (`TypeError` on bad input, etc.), the *first* RED run
@@ -62,9 +68,11 @@ error is not proof the validation logic exists yet.
 Also invoke the `tdd` skill for a more thorough red-green-refactor treatment (refactor-phase
 discipline, project-specific test patterns) on top of the required cycle above — it does not
 replace the required cycle. dev-workflow installs `tdd` automatically if it isn't already present.
+**Anti-mock-drift & runtime trap guards:** follow `domain-knowledge/conventions.md` if present. Mock only external boundaries (3rd-party HTTP/clock/mail) — never mock the unit under test or invent unverified FE/BE payload shapes. Before finishing, verify UTC/timezone, Decimal/integer money (never float), idempotency/DB transaction scope (no external HTTP inside open DB transactions), and UI double-submit/abort cleanup.
 Fill **Commit SHA** at the top of `05-impl-log.md` with the real commit the PASS claim is made
-against — required for P0/P1/`--strict`, same bar as G8's test evidence. A PASS recorded with no
-SHA, or against a stale one, is not verifiable evidence.
+against (and **Multi-repo SHAs** if >1 repo touched) — required for P0/P1/`--strict`, same bar as
+G8's test evidence. A PASS recorded with no SHA, or against a stale one, is not verifiable evidence.
+Before closing G6, run `bin/diff-hygiene.sh` (zero secrets, debuggers, or `.only`/`fit`), scan `git diff` for unused imports and unrelated edits, then run the repo's `typecheck` / `lint` / `build` and impacted regression suite from `04-plan.md` / `PROJECT.md`.
 Do not edit another ticket’s impl log or reuse its PASS marks.
 Run `/dev-workflow:check <Ticket> [slug] G6` before any G6 PASS claim.
 Coverage gaps, failing tests, or missing/stale Commit SHA keep build FAIL.

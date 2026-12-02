@@ -29,16 +29,15 @@ of one specific step.
 Read `references/workflow.md`, `references/project-root.md`,
 `references/locale.md`, `references/task-isolation.md`,
 `references/epic-signal.md`.
-If this is the first `/dev-workflow:*` command in this workspace, ask
-`[LOCALE]` per `references/locale.md` before anything else — do not guess
-from message language. Otherwise read the already-set `Chat locale` from
-`domain-knowledge/INDEX.md` and use it silently.
+Apply `references/locale.md` (auto-detect language from message/env, store `Chat locale` in
+`domain-knowledge/INDEX.md`, and prepend a one-line switch hint on first workspace use instead of
+blocking a turn unless zero clue exists).
 If no Ticket ID was given, follow `references/task-isolation.md` "No Ticket ID
 given" — proceed regardless; only derive an `adhoc-<slug>` name once a stage
 actually needs to persist a decision/worklog, not before.
 Resolve and print `project=<slug> home=<path> ticket=<id-or-adhoc-slug-or-empty> worklog=<path-or-none> locale=<code>`.
 Run `bin/check-workspace.sh` once; FAIL → fix layout before gates.
-Ensure worklog is **only** `worklogs/<Ticket_ID>/` — never mix another ticket.
+Ensure worklog is **only** `worklogs/<Ticket_ID>/` — never mix another ticket. Run `bin/worklog-init.sh <Ticket_ID> [--project <slug>] [--type ...] [--risk ...]` once a worklog is needed instead of hand-writing boilerplate templates.
 
 **Epic check.** Read `references/epic-signal.md` and apply it now, while
 running step 1's investigation below, before the question list visibly
@@ -47,11 +46,7 @@ backstop; do not restate either here.
 
 Otherwise this is one ticket (any size) — continue below.
 
-**`:start` never dispatches `:learning` or `:coaching`.** They're independent
-of this pipeline (see `references/workflow.md` "Stage order"). If G0 FAILs
-because domain-knowledge is missing or contradicted, **stop and tell the
-user** to run `:learning`/`:coaching` themselves first, then call `:start`
-again — never auto-invoke either on their behalf.
+**`:start` never silently mutates `domain-knowledge/` on its own.** If G0 FAILs because `domain-knowledge/` is completely missing on a fresh repo, ask once in the user's `Chat locale` whether to run a fast 60s `:learning` bootstrap (`PROJECT.md` + `Verified commands` + skeleton `domain-knowledge/`) and continue straight into Step 1. If `domain-knowledge/` already exists but is stale/contradicted, **stop and tell the user** to run `:coaching` first, then call `:start` again.
 
 ## Step 1 — one deep analysis pass, before asking anything
 
@@ -65,17 +60,17 @@ exists to prevent.
    investigation strategy** — reproduce-and-trace for Bug, closest-analog
    survey for New feature, before/after-and-every-consumer for Spec change,
    every-encoding for Requirement change, no-behavior-change-claim +
-   coverage-check for Refactor. Do not skip straight to writing tasks.
+   coverage-check for Refactor. For `Type: Bug`, if static code reading leaves
+   the root cause `INFERRED`, run a quick read-only probe or minimal
+   reproduction check now to turn it into `OBSERVED` before asking the user.
+   Do not skip straight to writing tasks.
 
    **Type=Refactor routes differently, regardless of size.** If every claim
    in the ticket is provably behavior-preserving (`ba-integrity.md`
    "Refactor" section), say so once and route straight to `:build <Ticket>`
-   — skip spec/clarify/confirm entirely, same as the fast-path below, but
-   for a different reason (type, not size — a Refactor can span many files
-   and still skip ceremony, because there is no spec delta to normalize).
-   The moment any claim isn't provably behavior-preserving, that claim drops
-   out of Refactor and back into whichever type actually fits; continue this
-   step normally for it.
+   (recording a minimal `Type: Refactor` header in `02-spec.md` + `INDEX.md` so
+   G1 stays valid while skipping clarify/confirm/plan ceremony). The moment any
+   claim isn't provably behavior-preserving, it falls back to normal steps below.
 2. Run the duplicate-scan (`ba-integrity.md` "Duplicate-scan") regardless of
    Type/Risk — same text/logic elsewhere is a real question, not an
    afterthought.
@@ -104,16 +99,15 @@ stage. If step 1's classification lands on Risk=P2 (see risk.md "How to
 choose") or Type=Refactor (per `ba-integrity.md`), check `references/risk.md`
 "Trivial" first:
 
-- **Trivial matches** (P2, ≤1 file, ≤5 lines, no public identifier change,
-  duplicate-scan clean, not a multi-file Refactor): skip the offer-and-wait
-  below entirely. Run `:build <Ticket>` directly, log the one-line Trivial
-  entry on INDEX, then report what was done — never ask first. See risk.md
-  "Trivial" for the exact log line and report text.
-- **Otherwise** (P2 or Refactor but not Trivial), say so once and offer the
-  matching shortcut instead of silently deciding for the user:
-  `"Việc này nhỏ, không đổi hành vi (Risk=P2 candidate) — chạy :build <Ticket>
-  luôn (tự phân tích, bỏ qua spec/clarify)? Nói 'full pipeline' nếu bạn muốn qua
-  đủ từng gate."` Wait for their answer.
+- **Trivial matches** (P2, `<= 2 files`, `<= 15 lines`, purely non-behavioral copy/CSS/docs/comment,
+  no public identifier/logic/schema/authz change, duplicate-scan clean, not a multi-file Refactor):
+  skip the offer-and-wait below entirely. Run `:build <Ticket>` directly, log the one-line Trivial
+  entry on INDEX, then report what was done — never ask first. See `references/risk.md` "Trivial"
+  for the exact log line and report text.
+- **Otherwise** (P2 or Refactor but not Trivial), say so once in the user's `Chat locale`
+  and offer the matching shortcut instead of silently deciding for the user (e.g. in Vietnamese:
+  `"Việc này nhỏ, không đổi hành vi (Risk=P2 candidate) — chạy :build <Ticket> luôn (tự phân tích,
+  bỏ qua spec/clarify)? Nói 'full pipeline' nếu bạn muốn qua đủ từng gate."`). Wait for their answer.
 
 Never offer either path if the ticket touches money/authz/PII/legacy or
 changes user-visible behavior/API contract — neither qualifies for P2 or
@@ -131,12 +125,14 @@ Present, in a single message:
   precisely because step 1 already resolved everything resolvable without a
   human.
 - What proceeds automatically once answered: spec → clarify →
-  confirm-line-only → plan → build → review → (fix if needed) → test →
-  check, then stop again before ship/audit.
+  confirm → plan → build → isolated review → (fix if needed) → test →
+  check (and for P1, pre-drafted ship + audit summary for one final sign-off).
 
 User replies once, free text, any order — same matching/echo discipline as
 `skills/clarify/SKILL.md` "Ask once, in plain language": echo the matches
 before writing anything, re-ask only genuinely unmatched items.
+For **P1/P2**, mention in the same prompt that the user may include agreement +
+name (e.g. `"1a, 2b — ok <tên>"`) to authorize G3 in the same reply.
 
 **This is the only planning-phase stop for P1/P2.** Once every question here
 is resolved, do not re-open discussion mid-build unless build/review surfaces
@@ -149,10 +145,11 @@ guessing in that case; this does not override that safety, it just means the
 ## Step 3 — confirm
 
 Once step 2's questions are resolved, dispatch `skills/confirm/SKILL.md`
-directly — its simplified reply path (a name, "ok <name>", "đồng ý, <name>"
-is enough; it composes and shows back the exact line, no verbatim retype
-required) applies the same way here as it does when the user calls
-`/dev-workflow:confirm` by hand. Nothing to duplicate here.
+directly. If the user's Step 2 reply already included agreement + their human
+name (P1/P2 only, never P0), compose the exact `CONFIRM G3: <Ticket> <Name> <YYYY-MM-DD>`
+line, show it once in the transition line, write `INDEX.md` + `03b-human-confirm.md`,
+and proceed straight into `:plan` without forcing an extra stop (the user can
+interrupt/correct if misread). Otherwise wait for their confirmation reply.
 
 Risk=P2: still offer the existing skip (`skills/confirm/SKILL.md`'s P2 fast
 path) in the same message as the line, so the user picks once: send the name,
@@ -162,12 +159,25 @@ or say "skip".
 
 Dispatch in the order `references/workflow.md` "Stage order" defines (this
 file does not restate that order — read it there so the two never drift).
-Each stage still does its own required work in full (TDD, real diff review,
-real test execution, real checker run) — nothing here shortens what an
+Each stage still does its own required work in full (TDD, isolated diff review,
+static checks + regression suite, real checker run) — nothing here shortens what an
 individual stage owes; it only removes the *user* having to type the next
-command each time. Print each stage's normal verdict/evidence as it
-completes, grouped by the phase from `references/workflow.md` "Phase
-grouping" — this optimizes stop count, not visibility into what happened.
+command each time.
+- **Execution Mode, Parallel Waves & Model Routing (`references/parallel-dispatch.md`, `references/model-routing.md`):**
+  run `bin/mini-task.sh route` and follow its `dispatch=` output — never restate its thresholds here. `solo-inline` runs sequential TDD directly into `05-impl-log.md` + one isolated `:review` (skipping worker spawn tax); `parallel-workers` uses `shared-context.md` (`bin/mini-task.sh init`), `bin/mini-task.sh dag-check`, disjoint Waves, per-task `--stage mini-review` + `bin/mini-task.sh verify`, and `bin/mini-task.sh merge`.
+- **Phase Checkpoints (anti-bloat):** at Spec-locked (after G3) and Built (after G6), keep only `INDEX.md`, `shared-context.md`, and `04-plan.md` in active focus; rely on disk artifacts instead of re-reading prose history.
+- **Isolate `:review`:** when the host supports subagents, invoke `:review` in a
+  fresh subagent context passing only `02-spec.md`, `03-clarify-report.md`,
+  `04-plan.md`, `05-impl-log.md`, `02b-security.md` (P0) and `git diff` (not `:build`'s reasoning) using `T3-PRO` for `P0`/`P1` (`T2-STD` for `P2`).
+- **Closed verify loop (Harness² Level-1):** run `bin/diff-hygiene.sh` + checks with `DEV_WORKFLOW_TELEMETRY=1`;
+  if `:review` finds clear, in-scope P0/P1 defects, run `Propose → Probe → Compose`
+  through `:fix` and re-run `:review` + `:test` (max 2 auto-fix passes; log `fix_loop` via
+  `bin/experience-log.sh` if pass 2 runs, or `clarify_round2` if Step 2 needed a second round;
+  stop for human guidance if P0/P1 still remains). Only update project `domain-knowledge/`
+  mid-ticket — never mutate plugin gates or `skills/`.
+Print each stage's normal verdict/evidence as it completes, grouped by the phase from
+`references/workflow.md` "Phase grouping" — this optimizes stop count, not visibility
+into what happened.
 
 This ordering is enforced by **you reading and following it**, not by a
 script — `check-gates.sh` verifies each stage's *output artifact* is real,
@@ -179,18 +189,21 @@ first), not calling `:build` standalone and letting it self-analyze a plan
 on the fly.
 
 Stop immediately, mid-sequence, on any of:
-- A P0/P1 review finding still OPEN after `:fix` triage.
+- A P0/P1 review finding still OPEN after 2 `:fix` passes or needing scope/business decision.
 - `:build` or `:plan` hitting a clarify claim someone flagged OPEN that step
   1 didn't (and per `skills/build/SKILL.md`, must not guess).
 - Any gate FAIL that isn't P2-soft.
 
-## Step 5 — ship and audit stay manual stops
+## Step 5 — ship and audit handoff
 
-`:ship` (G9) and `:audit` (AUDIT) are never auto-dispatched, even after
-check PASS. Both require a human decision this stage cannot supply on the
-user's behalf — G9 rollout/rollback judgment, AUDIT sign-off. Report check
-PASS and hand back exactly `/dev-workflow:ship <Ticket>` as the next
-command.
+- **Risk=P0:** `:ship` (G9) and `:audit` (AUDIT) stay separate manual stops.
+  Report check PASS and hand back `/dev-workflow:ship <Ticket>`.
+- **Risk=P1/P2:** once `:check` (G8) PASSes, pre-fill `07-ship.md` (never push
+  or merge), run `check-gates.sh <Ticket> --min G9 --strict` so G9 passes
+  first, and then run `:audit` in a fresh isolated subagent (or record the P2
+  optional skip note) so the user gets **one combined ship + audit summary**
+  and can reply once (e.g. `"ship <tên>"` → records `AUDIT CONFIRM:` and runs
+  `check-gates.sh --min AUDIT --strict`; or if P2 skips AUDIT, runs `--min G9 --strict`).
 
 ## Forbid
 

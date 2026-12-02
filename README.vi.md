@@ -80,7 +80,7 @@ bộ hướng dẫn từng bước.
 | `/dev-workflow:ship` | Checklist an toàn khi ship (gate G9) |
 | `/dev-workflow:audit` | Kiểm tra sự nhất quán ngữ nghĩa + con người ký xác nhận |
 
-Tham chiếu lệnh đầy đủ (cả 16 lệnh, tham số, và khi nào mỗi lệnh chạy độc lập):
+Tham chiếu lệnh đầy đủ (cả 19 lệnh, tham số, và khi nào mỗi lệnh chạy độc lập):
 [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet).
 
 ## Gate & Risk

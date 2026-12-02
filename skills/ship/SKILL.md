@@ -12,8 +12,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; this stage owns deployment-specific safety, not generic N/A ceremony.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 1. Require G8 PASS.
 2. **Self-analyzed chain check.** Re-check `02-spec.md`, `03-clarify-report.md`, `04-plan.md` for
@@ -39,7 +38,4 @@ before anything else.
 
 ## 9/10 controls
 
-First select deployment profile: `web/service`, `worker`, `library/package`, `mobile/desktop`,
-`docs/config`, or explicit custom. Apply relevant controls; every N/A needs a profile-based reason
-and owner. Migration rollback addresses deployed data/schema, not only code. Record rollout/rollback
-authority and observable abort signal. Never deploy, push, or merge without explicit authority.
+First read default `Deployment profile` from `PROJECT.md` when set (`web/service`, `worker`, `library/package`, `mobile/desktop`, `docs/config`, or custom) so P1/P2 tickets inherit it without re-asking. Lightweight presets for `library/package`, `docs/config`, and internal tools may use `N/A (<profile> — no live canary/SLO)` (≥10 chars so G9 stays valid without boilerplate); P1 tickets with `Has migration? No` and `Flag name: N/A` may use `Standard CI rollout (revert commit <sha>)` for Canary/Soak. Apply relevant controls; migration rollback addresses deployed data/schema, not only code. Record rollout/rollback authority, observable abort signal, and optionally log `bin/experience-log.sh record --kind ticket_done` on completion. Never deploy, push, or merge without explicit authority.

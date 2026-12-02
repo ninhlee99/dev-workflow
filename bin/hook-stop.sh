@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Stop hook: remind once when leaving an active build session with dirty code
+# and an incomplete G6 gate. Supports both Antigravity and Claude Code stop schemas.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=lib/resolve-paths.sh
+source "$SCRIPT_DIR/lib/resolve-paths.sh"
+# shellcheck source=lib/json.sh
+source "$SCRIPT_DIR/lib/json.sh"
+# shellcheck source=lib/trivial.sh
+source "$SCRIPT_DIR/lib/trivial.sh"
+
+allow_stop() { printf '{}\n'; exit 0; }
+
+payload="$(cat || true)"
+[[ -n "$payload" ]] || allow_stop
+
+flat="$(printf '%s' "$payload" | tr '\r\n' '  ')"
+if printf '%s' "$flat" | grep -qE '"(continuationActive|stop_hook_active)"[[:space:]]*:[[:space:]]*true'; then
+  allow_stop
+fi
+
+reason="$(_dw_json_first_str "$payload" "terminationReason")"
+[[ -z "$reason" || "$reason" == "NO_TOOL_CALL" || "$reason" == "STOP" || "$reason" == "END_TURN" ]] || allow_stop
+
+cwd="$(_dw_json_first_str "$payload" "cwd")"
+if [[ -n "$cwd" && -d "$cwd" ]]; then
+  cd "$cwd"
+fi
+
+dirty="$(git status --porcelain -uall 2>/dev/null | grep -vE '^\?\?[[:space:]]+(.*/)?(worklogs|\.workspaces|\.experience|hosts/antigravity)/' || true)"
+[[ -n "$dirty" ]] || allow_stop
+
+export DEV_WORKFLOW_PLUGIN="$PLUGIN_DIR"
+export DEV_WORKFLOW_TELEMETRY=0
+if ! resolve_ticket_worklog_from_cwd; then
+  allow_stop
+fi
+ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
+worklog="$DEV_WORKFLOW_WORKLOG_DIR"
+[[ -f "$worklog/INDEX.md" ]] || allow_stop
+
+if grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$worklog/INDEX.md" 2>/dev/null && \
+   dw_index_is_trivial "$worklog/INDEX.md"; then
+  allow_stop
+fi
+
+if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G6 >/dev/null 2>&1; then
+  msg="dev-workflow: Uncommitted code changes detected on $ticket while G6 is still FAIL. Run tests/static checks and update 05-impl-log.md before finishing."
+  printf '{"decision":"continue","reason":%s}\n' "$(_dw_json_escape "$msg")"
+  exit 0
+fi
+
+allow_stop

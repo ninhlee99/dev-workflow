@@ -12,8 +12,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; every triage decision needs current evidence and an accountable owner.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Remediate code-review findings without cargo-cult patching.
 
@@ -32,11 +31,11 @@ will still fail G7, not silently pass.
 3. **Triage every OPEN finding** before editing code:
    - Read cited `path:line` and surrounding call sites.
    - Decide `FIX` / `SKIP` / `DEFER` using rules in template + below.
-4. Apply **only** `FIX` items. Prefer smallest change that removes the defect.
-5. Add/adjust test when defect class is `500` / `missing` / `injection` / `case` and no covering test exists.
-6. Update `06-review-qa.md`: set finding Status to `FIXED` / `SKIPPED` / `DEFERRED` + link to fix-log row.
-7. Update `05-impl-log.md` if coverage map gains tests.
-8. Print: fixed count / skipped count / remaining P0/P1 → next command (`:review` or `:test`).
+4. Apply **only** `FIX` items. Prefer smallest change that removes the defect; if pass-2 fixes spill outside `Owned files` or double the diff scope, STOP and route back to `:plan`/`:clarify` instead of whack-a-mole patching.
+5. Add/adjust test when defect class is `500` / `missing` / `injection` / `case` and no covering test exists, then re-run **impacted regression suite + static checks** (`typecheck` / `lint`) and `bin/diff-hygiene.sh`.
+6. Update `06-review-qa.md`: set finding `Status` cleanly to `FIXED` / `SKIPPED` / `DEFERRED` (keep `Status` unambiguous for `check-gates.sh`; put fix-log reference in `Notes` or an extra `Fix-log` column).
+7. Commit the verified fix cleanly, then sync **Commit SHA** (and **Multi-repo SHAs** if multi-repo) in `05-impl-log.md` to match the new `git rev-parse HEAD` (plus update coverage map if tests were added), so G6/G8 `--strict` never fails on a stale build SHA. On P0/P1 findings or pass-2 retries (`Propose → Probe → Compose`), log telemetry (`bin/experience-log.sh record --kind review_fix --project <slug> --ticket <Ticket> --pattern "<defect class>" --gap "<summary>"` — and `--kind fix_loop` on pass >= 2), and propose a 1-line `:coaching` update to project `domain-knowledge/` — never edit plugin skills/gates mid-ticket.
+8. Print: fixed count / skipped count / remaining P0/P1 → next command (`:review` or `:test`). Stop and escalate to human after max 2 auto-fix passes if P0/P1 findings persist or fixes break sibling tests.
 
 ## Triage rules (strict)
 

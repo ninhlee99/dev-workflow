@@ -1,6 +1,12 @@
 # 05 Impl log: [Feature_Name]
 
 - **Commit SHA (at last PASS):** [40-char or short SHA — required for P0/P1/`--strict`]
+- **Multi-repo SHAs (if >1 repo touched):** `<repo-slug>: <sha>`
+
+## Diff hygiene & static checks (before G6 PASS)
+
+- [ ] `git diff --stat` reviewed — smallest seam, no debug logs / unused code / unrelated edits
+- [ ] All 4 test axes executed (`Valid` + `Invalid` + `Edge/Boundary` + `Security/Authz/Injection`) + static checks (`typecheck` / `lint` / `build`) + impacted regression suite PASS (or N/A security — state why)
 
 ## G6 PASS rules (required)
 

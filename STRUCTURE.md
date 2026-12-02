@@ -14,8 +14,22 @@ dev-workflow/
 │   ├── check-gates.sh              # G0–G9 + AUDIT structural enforcer
 │   ├── check-workspace.sh          # Workspace layout health (W0–W6)
 │   ├── clean-worklog.sh            # Archive/purge one ticket worklog
+│   ├── experience-log.sh           # Harness² telemetry log + context budget guard
+│   ├── evolve-eval.sh              # Harness² deterministic eval gate runner
+│   ├── mini-task.sh                # Parallel mini-task routing, DAG check, verify & merge
+│   ├── worklog-init.sh             # One-call worklog skeleton generator from templates/
+│   ├── diff-hygiene.sh             # Deterministic diff/secret/debugger/focused-test scan
+│   ├── hook-session.sh             # SessionStart auto-activation for Harness² agent
+│   ├── hook-guard.sh               # PreToolUse commit/push gate guard
+│   ├── hook-stop.sh                # Stop dirty-build G6 reminder
 │   ├── pilot-score.sh              # 10-ticket measurable success bar
-│   └── lib/resolve-paths.sh        # Project/workspace/slug resolution
+│   └── lib/
+│       ├── resolve-paths.sh        # Project/workspace/slug resolution
+│       └── json.sh                 # POSIX/awk JSON serialization helpers
+│
+├── agents/harness2.md              # Auto-active Harness² agent
+├── rules/AGENTS.md                 # Auto-active Harness² + routing discipline
+├── hooks.json                      # Lifecycle hooks (SessionStart / PreToolUse / Stop)
 │
 ├── commands/                       # Slash commands (Cursor / Claude)
 │   ├── dev-workflow.md             # alias → :start
@@ -29,6 +43,10 @@ dev-workflow/
 │   ├── workflow.md                 # Gate table + stage order
 │   ├── stage-contract.md           # Authoritative stage inputs/outputs/routing
 │   ├── skill-quality.md            # Evidence, truth labels, 9/10 quality contract
+│   ├── harness2.md                 # Harness² dual-loop self-improvement rules
+│   ├── parallel-dispatch.md        # Wave fan-out, atomic mini-tasks & token sharing
+│   ├── model-routing.md            # Host-aware T1-LITE/T2-STD/T3-PRO model tiering
+│   ├── agent-guardrails.md         # Per-agent, per-task & 5-pillar anti-drift rules
 │   ├── risk.md                     # P0/P1/P2 + timeboxes
 │   ├── security.md                 # P0 02b-security
 │   ├── pilot.md                    # Pilot ops
@@ -49,6 +67,8 @@ dev-workflow/
 │   ├── 03b-human-confirm.md        # G3 anti-forge
 │   ├── 06b-test-evidence.md        # G8
 │   ├── 06c-fix-log.md              # Review finding triage / fixes
+│   ├── shared-context.md           # Compile-once contracts + Shared Blackboard
+│   ├── mini-task-packet.md         # Atomic mini-task checklist & TDD packet
 │   ├── pilot-metrics.md
 │   ├── gate-checklist.md / pr-checklist.md
 │   ├── ci/github-actions-dev-workflow.yml
@@ -71,7 +91,7 @@ dev-workflow/
 ```
 
 **Stages in `install.sh`:**
-`decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean feedback`
+`decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback`
 
 **Host selection:** default is `claude`; shorthand flags are `--claude`, `--cursor`, `--codex`,
 `--agy`, `--all` (the long-form `--host`/`--agent` is also supported). Cursor and Codex receive live

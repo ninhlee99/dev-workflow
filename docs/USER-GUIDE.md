@@ -158,8 +158,12 @@ You answer with `/dev-workflow:coaching` when AI is wrong or specs change.
 /dev-workflow TICKET-123 https://your-tracker/TICKET-123
 ```
 
-AI analyzes once, asks once, then runs to the **first genuine stop**. You can also run stages
-manually (below).
+AI auto-detects `Chat locale` from your message/env on first command (reply `locale: <code>` anytime
+to switch — no blocking first turn), analyzes once (running read-only repro probes for `Bug` when
+needed), asks once, then runs through `:plan` → `:build` → isolated `:review` → `:fix?` (max 2
+auto-passes) → `:test` → `:check`. For **P1/P2**, you can approve `CONFIRM G3` in your Step 2 reply
+(e.g. `"1a, 2b — ok <name>"`) and get one combined ship+audit summary at the end; **P0** keeps
+separate explicit confirmations. You can also run stages manually (below).
 
 **Trivial fixes skip even that one ask.** If the ticket is Risk=P2, touches ≤1 file, ≤5 lines, changes
 no public identifier (function/route/API/column name), and the duplicate-scan comes back clean (no
@@ -362,6 +366,7 @@ CLI:
 
 | Command | When to use | You must provide |
 |---------|-------------|------------------|
+| `:decompose` | Epic-shaped request (>1 repo, mixed Type, >4 claims) | Epic description or path |
 | `:learning` | New project / empty knowledge | Brief or path |
 | `:coaching` | AI wrong / spec changed | Topic + correction |
 | `:start` | Begin ticket | Ticket ID optional (derived if omitted); + URL |
@@ -378,6 +383,7 @@ CLI:
 | `:audit` | Semantic coherence + human sign-off | Ticket ID (after G9 PASS) |
 | `:clean` | Archive/purge ticket worklog | Ticket ID; optional `--force` / `--purge` |
 | `:status` | Where am I? | Optional Ticket ID |
+| `:evolve` | Harness² telemetry review & safe plugin/skill evolution | Optional `--project <slug>` or `--plugin` |
 | `:feedback` | Report a dev-workflow bug/pain point | Free text description |
 
 No Ticket ID? `:start`/`:spec`/`:clarify`/`:plan`/`:build` still run — nothing is refused. If the

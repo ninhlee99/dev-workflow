@@ -40,8 +40,8 @@ Use when user proactively teaches or corrects something with no open ticket behi
 1) resolve workspace via `project-root.md`.
 2) compare current knowledge vs new correction.
 3) ask `[COACHING]` for unclear points.
-4) write `domain-knowledge/` and `changelog.md` only after explicit confirm.
-5) if tied to a ticket, record scope and impact in worklog.
+4) write `domain-knowledge/` and `changelog.md` only after explicit confirm (include impact check on active specs/worklogs, tests, config, UI copy, persisted DB data/backfills, async/cron jobs, and feature flags).
+5) if tied to a ticket or a recurring trap surfaced during `:fix`/`:audit`, record scope and impact in worklog and update `domain-knowledge/`.
 
 Refuse: system bootstrap here, invented rules, writing updates before confirm (Path B) or before
 either a non-conflicting understood answer or explicit confirm on a conflict (Path A).

@@ -13,8 +13,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; this stage owns a confirmed knowledge delta and its impact list.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Use when user corrects or changes business rules, or answers a coaching ticket `:learning` opened.
 Read `references/project-root.md` and `references/coaching.md` (defines Path A — ticket answer —
@@ -34,11 +33,13 @@ name. Record what you searched in the ticket's `Resolution` → `Conflict check:
 with no trail. A `Conflict check` with no searched-files list is not a completed check; treat it as
 still unclear and fall through to the diff-don't-overwrite step rather than self-closing on it.
 
-**Path B (freeform):** resolve workspace, diff current knowledge vs new guidance, and ask
-`[COACHING]` for unclear points. Write `domain-knowledge/` and `changelog.md` only after explicit
-confirm. Before confirmation, search direct consumers of the old rule (active specs/worklogs,
-tests, config, copy) and present location, old assumption, follow-up, and owner. Never silently
-edit active ticket decisions; route them back to `:spec`/`:clarify`.
+**Path B (freeform or post-fix/audit trap):** resolve workspace, diff current knowledge vs new
+guidance, and ask `[COACHING]` for unclear points. Write `domain-knowledge/` and `changelog.md` only
+after explicit confirm. Before confirmation, search direct consumers of the old rule (`grep`/`rg` across
+active specs/worklogs, tests, config, copy, persisted DB data/backfills, async/cron jobs, and feature
+flags) and present `file:line`, old assumption, follow-up, and owner. If `conventions.md` changes, flag
+it for `:review` on active tickets. Suggest adding a regression test whenever an affected consumer lacks
+coverage. Never silently edit active ticket decisions; route them back to `:spec`/`:clarify`.
 
 If knowledge is empty, route to `:learning`.
 

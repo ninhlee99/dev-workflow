@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# PreToolUse hook for run_command: fail-open fast guard on git commit/push
+# when inside an active dev-workflow repo with failing gates or OPEN P0/P1.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=lib/resolve-paths.sh
+source "$SCRIPT_DIR/lib/resolve-paths.sh"
+# shellcheck source=lib/json.sh
+source "$SCRIPT_DIR/lib/json.sh"
+# shellcheck source=lib/trivial.sh
+source "$SCRIPT_DIR/lib/trivial.sh"
+
+allow_out() { printf '{"decision":"allow"}\n'; exit 0; }
+
+payload="$(cat || true)"
+[[ -n "$payload" ]] || allow_out
+
+cmd="$(_dw_json_first_str "$payload" "CommandLine")"
+if [[ -z "$cmd" ]]; then
+  cmd="$(_dw_json_first_str "$payload" "command")"
+fi
+cwd="$(_dw_json_first_str "$payload" "cwd")"
+
+# Quote-aware parser: inspects all unquoted shell segments, skips env/wrapper prefixes,
+# handles /usr/bin/git + git -C <dir>, and prioritizes push (G8) over commit (G7).
+_extract_git_info() {
+  printf '%s' "$1" | awk '
+    # Split a shell string on unquoted ; newline && || | and append to segs[].
+    function split_segs(s,    n, i, c, nxt, in_sq, in_dq, seg) {
+      n = length(s); in_sq = 0; in_dq = 0; seg = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        nxt = (i < n ? substr(s, i+1, 1) : "")
+        if (!in_sq && c == "\\") { seg = seg c nxt; i++; continue }
+        if (c == "\047" && !in_dq) { in_sq = !in_sq; seg = seg c; continue }
+        if (c == "\"" && !in_sq) { in_dq = !in_dq; seg = seg c; continue }
+        if (!in_sq && !in_dq) {
+          if (c == ";" || c == "\n") { sc++; segs[sc] = seg; seg = ""; continue }
+          if ((c == "&" && nxt == "&") || (c == "|" && nxt == "|")) {
+            sc++; segs[sc] = seg; seg = ""; i++; continue
+          }
+          if (c == "|") { sc++; segs[sc] = seg; seg = ""; continue }
+        }
+        seg = seg c
+      }
+      if (seg != "") { sc++; segs[sc] = seg }
+    }
+    BEGIN { best = ""; best_c = "" }
+    {
+      sc = 0
+      split_segs($0)
+
+      for (idx = 1; idx <= sc; idx++) {
+        seg = segs[idx]
+        # Tokenize segment preserving quotes for clean stripping
+        tc = 0; tok_in_sq = 0; tok_in_dq = 0; cur = ""; has_tok = 0
+        m = length(seg)
+        for (i = 1; i <= m; i++) {
+          c = substr(seg, i, 1)
+          nxt = (i < m ? substr(seg, i+1, 1) : "")
+          if (!tok_in_sq && c == "\\") { cur = cur nxt; has_tok = 1; i++; continue }
+          if (c == "\047" && !tok_in_dq) { tok_in_sq = !tok_in_sq; has_tok = 1; continue }
+          if (c == "\"" && !tok_in_sq) { tok_in_dq = !tok_in_dq; has_tok = 1; continue }
+          if (!tok_in_sq && !tok_in_dq && (c == " " || c == "\t")) {
+            if (has_tok) { tc++; tok[tc] = cur; cur = ""; has_tok = 0 }
+          } else {
+            cur = cur c; has_tok = 1
+          }
+        }
+        if (has_tok) { tc++; tok[tc] = cur }
+
+        j = 1
+        while (j <= tc) {
+          t = tok[j]
+          if (t ~ /^[A-Za-z_][A-Za-z0-9_]*=.*/ || t == "env" || t == "command" || t == "rtk" || t == "bypass" || t == "sudo" || t == "nohup" || t == "time" || t == "nice") {
+            j++; continue
+          }
+          if (t == "timeout" && j + 1 <= tc && tok[j+1] ~ /^[0-9]+([smhd]?)$/) {
+            j += 2; continue
+          }
+          break
+        }
+        if (j > tc) continue
+        cmd_bin = tok[j]
+        sub(/^.*\//, "", cmd_bin)
+        if ((cmd_bin == "sh" || cmd_bin == "bash" || cmd_bin == "zsh") && j + 2 <= tc && (tok[j+1] == "-c" || tok[j+1] == "-lc")) {
+          split_segs(tok[j+2])
+          continue
+        }
+        if (cmd_bin != "git") continue
+
+        cdir = ""
+        k = j + 1
+        while (k <= tc) {
+          t = tok[k]
+          if (t == "-C" && k + 1 <= tc) { cdir = tok[k+1]; k += 2; continue }
+          if (t ~ /^-C.+/) { cdir = substr(t, 3); k++; continue }
+          if (t == "-c" || t == "--git-dir" || t == "--work-tree" || t == "--namespace" || t == "--exec-path") {
+            k += 2; continue
+          }
+          if (t ~ /^-/) { k++; continue }
+          if (t == "push") { best = "push"; best_c = cdir; break }
+          if (t == "commit" && best != "push") { best = "commit"; best_c = cdir }
+          break
+        }
+      }
+      if (best != "") print best "\t" best_c
+    }
+  '
+}
+
+info="$(_extract_git_info "$cmd" || true)"
+action="${info%%$'\t'*}"
+git_cdir="${info#*$'\t'}"
+[[ -n "$action" ]] || allow_out
+
+if [[ -n "$cwd" && -d "$cwd" ]]; then
+  cd "$cwd"
+fi
+if [[ -n "$git_cdir" && -d "$git_cdir" ]]; then
+  cd "$git_cdir"
+fi
+
+export DEV_WORKFLOW_PLUGIN="$PLUGIN_DIR"
+export DEV_WORKFLOW_TELEMETRY=0
+if ! resolve_ticket_worklog_from_cwd; then
+  allow_out
+fi
+ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
+worklog="$DEV_WORKFLOW_WORKLOG_DIR"
+[[ -d "$worklog" ]] || allow_out
+
+# Skip only genuine Trivial P2 worklogs (canonical line, see lib/trivial.sh)
+if [[ -f "$worklog/INDEX.md" ]] && \
+   grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$worklog/INDEX.md" 2>/dev/null && \
+   dw_index_is_trivial "$worklog/INDEX.md"; then
+  allow_out
+fi
+
+if [[ "$action" == "commit" ]]; then
+  staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
+  if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE '^\+.*(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|gh[po]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|(sk|rk)_live_[0-9a-zA-Z]{24,}|sk-[A-Za-z0-9_-]{32,})'; then
+    reason="dev-workflow: Potential secret/private key detected in staged diff for $ticket. Remove/redact before committing, or confirm commit anyway."
+    printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
+    exit 0
+  fi
+  if [[ -f "$worklog/06-review-qa.md" ]]; then
+    open_p0p1="$(awk -F'|' '
+      /^##.*Code review findings/ { in_f=1; next }
+      /^##[[:space:]]/ && in_f { in_f=0 }
+      in_f && $0 ~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
+        for (i=1; i<=NF; i++) {
+          h=$i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl=tolower(h)
+          if (hl ~ /^sev(erity)?$/) sc=i
+          if (hl ~ /^(status|state)$/) st=i
+        }
+        next
+      }
+      in_f && sc && st && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+        sev=$sc; stat=$st
+        gsub(/`/, "", sev); gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
+        gsub(/`/, "", stat); gsub(/^[[:space:]]+|[[:space:]]+$/, "", stat)
+        if ((tolower(sev)=="p0" || tolower(sev)=="p1") && tolower(stat) !~ /^(fixed|skipped|deferred)$/) c++
+      }
+      END { print c+0 }
+    ' "$worklog/06-review-qa.md" 2>/dev/null || echo 0)"
+    if [[ "${open_p0p1:-0}" -gt 0 ]]; then
+      reason="dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
+      printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
+      exit 0
+    fi
+  fi
+  if [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$worklog/INDEX.md" 2>/dev/null && \
+     ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null && \
+     ! grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null; then
+    staged_code="$(git diff --cached --name-only 2>/dev/null | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
+    if [[ -n "$staged_code" ]]; then
+      reason="dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
+      printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
+      exit 0
+    fi
+  fi
+  allow_out
+fi
+
+if [[ "$action" == "push" ]]; then
+  if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
+    reason="dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
+    printf '{"decision":"ask","reason":%s}\n' "$(_dw_json_escape "$reason")"
+    exit 0
+  fi
+fi
+
+allow_out

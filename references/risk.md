@@ -31,23 +31,24 @@ only changes whether `:start`'s step-1 fast-path *asks and waits* or *runs and r
 A ticket is **Trivial** when **all** of the following hold:
 
 - Risk = P2 (per "How to choose" above).
-- Estimated diff ≤ 1 file, ≤ 5 lines.
-- No public identifier changes (function/route/API/column name).
+- Estimated diff ≤ 2 files, ≤ 15 lines, and purely non-behavioral (copy, CSS/style token, comment, or docs).
+- No public identifier, API, schema, authz, or control-flow change.
 - The duplicate-scan (`ba-integrity.md` "Duplicate-scan") returns clean — zero other occurrences —
   without asking the user to confirm the grep result.
 - Type ≠ Refactor spanning more than 1 file (multi-file Refactor already has its own route above;
   it does not need Trivial).
 
-**The `≤ 5 lines` threshold is an unvalidated starting guess, not a measured number** — same status
+**The `≤ 15 lines` threshold is an unvalidated starting guess, not a measured number** — same status
 as epic-signal.md's 4-claims/2-types backstop. Log Trivial-lane outcomes in
 `templates/pilot-metrics.md` and adjust the number from that evidence, not from a new guess.
 
 **On match:** skip the "offer fast-path, wait for reply" step entirely. Run `:build <Ticket>`
 directly, write one INDEX log line (`Trivial: <description>, duplicate-scan clean, Risk=P2`) instead
-of opening a full worklog, then report after the fact: `"Sửa xong (trivial, P2, duplicate-scan
-clean). Nói 'full pipeline' nếu muốn undo và làm lại đầy đủ."` Do not ask before acting — the
-duplicate-scan already answered the one question that would have made this unsafe (does anything
-else depend on this text/logic).
+of opening a full worklog (this exact line is what `bin/lib/trivial.sh` checks — `TBD`/`no`/`<…>`
+values or a missing `duplicate-scan clean` never qualify), then report after the fact in the user's `Chat locale` (e.g. in Vietnamese:
+`"Sửa xong (trivial, P2, duplicate-scan clean). Nói 'full pipeline' nếu muốn undo và làm lại đầy đủ."`).
+Do not ask before acting — the duplicate-scan already answered the one question that would have made
+this unsafe (does anything else depend on this text/logic).
 
 **This no-ask auto-run is a property of `:start`'s step-1 offer, not of Trivial itself.** Calling
 `/dev-workflow:build <Ticket>` (or any other stage) directly on a Trivial-shaped ticket still

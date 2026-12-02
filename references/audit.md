@@ -82,9 +82,7 @@ REASON: Reverting the app commit does not undo a completed NOT NULL backfill mig
 
 ### Step 4: LOG
 
-Write `08-semantic-audit.md` (template in `templates/08-semantic-audit.md`) with all 8 pairs (C1–C8),
-even the ones that are trivially COHERENT (e.g. C5/C6 when there's no migration/flag at all — mark
-`N/A` explicitly, do not omit the row).
+Write `08-semantic-audit.md` (template in `templates/08-semantic-audit.md`) with all 8 pairs (C1–C8). For pairs whose trigger is absent (`C5` when `Has migration? No`, `C6` when `Flag name: N/A`, `C8` when no findings were triaged), tick `☑ N/A` with a concrete `**REASON:**` (≥8 chars, e.g. `Has migration? No — no schema change to roll back`) without fabricating quote boilerplate. Never omit a pair row.
 
 ### Step 5: GATE
 

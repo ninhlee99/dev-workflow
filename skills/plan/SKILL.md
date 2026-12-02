@@ -15,8 +15,7 @@ Apply `references/skill-quality.md`; this stage owns an executable traceability 
 
 ## Precondition
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 No Ticket ID given → follow `references/task-isolation.md` "No Ticket ID given": proceed with
 this stage normally; only derive an `adhoc-<slug>` worklog name once a decision actually needs
@@ -38,8 +37,15 @@ Run `/dev-workflow:check <Ticket> [slug] G3` for awareness.
 ## Steps
 
 Create implementation plan from confirmed scope when available, else from the self-analysis above.
-Fill `templates/04-plan.md` for the ticket.
+Fill `templates/04-plan.md` for the ticket (reuse `PROJECT.md` `## Verified commands` when present).
 Each task must map to AC/claim, target repo/path, DoD, and test command.
+Before finalizing tasks:
+- **Reuse-first search:** check existing helpers/components/services and `domain-knowledge/conventions.md` so you extend rather than duplicate.
+- **Shift-left migration & flag safety:** if changing DB schema or shipping behind a flag, design expand-contract / non-locking steps and include explicit flag/rollback wiring tasks now rather than waiting until `:ship`.
+- **FE–BE Contract task (full-stack):** when changing API producer + consumer, include an explicit schema/contract test task (OpenAPI/Zod/integration) so neither side mocks unverified shapes.
+- **Execution Mode, Waves & Model routing (`references/parallel-dispatch.md`):** check `bin/mini-task.sh route`. Use `solo-inline` (`<= 4` tasks, `<= 45` avg lines, non-P0, `complexity != high`, single-repo) to avoid worker spawn overhead; for `parallel-workers` (`>= 5` independent tasks, `high` complexity, `P0` multi-unit, or `>= 2` repos), group into dependency **Waves** (Contract/schema in Wave 1), assign strictly disjoint **Owned files** per Wave, validate with `bin/mini-task.sh dag-check`, and route `Model tier` (`T1-LITE`/`T2-STD`/`T3-PRO`).
+- **Compile Shared Context Pack once:** when `dispatch=parallel-workers` (or `>= 5` tasks), run `bin/mini-task.sh init <Ticket>` and populate `shared-context.md` (`Invariants (NEVER break)` covering rules/flow/logic/features/UI-UX, `Frozen contracts`, `Target map` exact `file:line-range`, `Verified commands`, `Reused helpers`) so workers share knowledge cleanly without drift or redundant scans.
+- **Final verification floor (fast -> heavy):** populate `## Final verification commands` ordered `lint/typecheck` -> `unit` -> `integration/regression` -> `E2E/browser` when configured in the repo.
 
 **Task granularity should match the ticket's `Type:`** (see INDEX.md, set at `:spec`):
 - **Bug** — usually one focused task at the root-cause location found in `:clarify`; resist
@@ -54,11 +60,11 @@ Each task must map to AC/claim, target repo/path, DoD, and test command.
   listed them) — do not bundle "update the rule everywhere" into a single task; each encoding
   needs its own test proving the new value took effect there specifically.
 
-**Test command must be a real, runnable command** — `bundle exec rspec spec/operations/companies/job_delete_spec.rb`,
-not "add tests for this". `check-gates.sh` G4 only verifies the column isn't blank, not that the
-command is real; that gap is yours to close as the plan's author, not the checker's — a plan task
-with a fake-sounding command passes the machine gate and still leaves `:build` with nothing
-concrete to run.
+**Test command must be a real, runnable command** covering **4 mandatory axes per task**
+(Valid happy path + Invalid/error cases + Boundary/Edge cases + Security/authz/injection checks; pure UI copy/style tasks without untrusted input/auth/I/O may record `Security: N/A (<reason>)`),
+e.g. `bundle exec rspec spec/operations/companies/job_delete_spec.rb`, not "add tests for this".
+`check-gates.sh` G4 verifies both the column and real `Command discovery proof` (rejecting empty or
+`unverified` rows); make sure each task's DoD covers all 4 axes before leaving `:plan`.
 
 Print uncovered AC/claim gaps; gaps block next stage.
 Do not enter build here and do not invent tasks beyond confirmed decisions.

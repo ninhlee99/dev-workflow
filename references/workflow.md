@@ -61,14 +61,23 @@ tickets in `domain-knowledge/coaching-tickets/`, answered one at a time via
 `:coaching <ticket-id> <answer>` whenever the user gets to them — this loop runs on its own
 schedule, entirely outside `:start`.
 
-`:start` runs one analysis pass, then dispatches continuously through the delivery pipeline **only**
-— never past it. If G0 fails (domain-knowledge missing or contradicted), `:start` stops and tells
-the user to run `:learning`/`:coaching` themselves, then call `:start` again — it does not invoke
-either on their behalf. Delivery then follows `:spec` → `:clarify` → `:confirm` → `:plan` →
-`:build` → `:review` → (`:fix` if P0/P1 OPEN) → `:test` → `/dev-workflow:check` → `:ship` →
-`:audit` → `:status` → (`:clean` when ticket done), stopping only at a genuine blocker or at
-`:ship`/`:audit` (always manual). See `skills/start/SKILL.md` for the full one-stop mechanics.
-`references/stage-contract.md` is authoritative.
+`:start` runs one analysis pass (including read-only repro probes for `Bug` when needed), then
+dispatches continuously through the delivery pipeline **only** — never past it. If G0 fails
+(domain-knowledge missing or contradicted), `:start` stops and tells the user to run
+`:learning`/`:coaching` themselves, then call `:start` again — it does not invoke either on their
+behalf. Delivery then follows `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` →
+(isolated `:review` → `:fix` loop, max 2 auto-passes) → `:test` → `/dev-workflow:check` →
+`:ship` / `:audit` (P1: pre-drafted via isolated `:audit` subagent for one combined final sign-off;
+P0: always separate manual stops) → `:status` → (`:clean` when ticket done), stopping early only
+at a genuine blocker. See `skills/start/SKILL.md` and `references/stage-contract.md`.
+
+Lifecycle guardrails (`hooks.json` + `rules/AGENTS.md`) reinforce commit/push checks and dirty-build
+stops automatically; large tasks shard into parallel Waves of atomic mini-tasks via
+`references/parallel-dispatch.md` + `bin/mini-task.sh` (`shared-context.md` compile-once memory +
+`references/model-routing.md` cost-optimal tiering); `:fix` and `:audit` feed recurring domain
+traps back into `:coaching`, and record Harness² telemetry via `bin/experience-log.sh`
+(`DEV_WORKFLOW_TELEMETRY=1`) so `/dev-workflow:evolve` can promote cross-ticket fixes safely
+(`references/harness2.md`).
 
 If current stage already PASS, jump to next. End `:spec`, end `:plan`, and before close `:build`: print uncovered AC/claim map; any gap = FAIL.
 P2 fast lane may WAIVE G2/G3/G4/G5/G7 with INDEX rows — never silent skip.

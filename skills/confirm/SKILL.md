@@ -13,8 +13,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; this stage records decisions but never manufactures or reinterprets them.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 **Risk=P2 fast path**: G3 is soft for P2 (see `references/risk.md`) — a real human `CONFIRM G3:`
 is still the safest evidence, but a genuinely tiny, non-behavioral P2 ticket may skip this stage
@@ -31,10 +30,10 @@ other than P2 always requires the full flow below.
    itself — that would defeat the anti-forge point of this whole gate). P0: also hand over
    `CONFIRM G3-PM: <Ticket_ID> <your name> <YYYY-MM-DD>` for the PM to send.
 3. **Simplified reply path — the user does not need to type the line back verbatim.** Any reply
-   that clearly reads as agreement — a name, "ok <name>", "đồng ý, <name>" — is enough. Compose the
-   exact `CONFIRM G3: <Ticket> <Name> <Date>` line from that reply and show it back once so the user
-   sees exactly what gets written, then treat that shown-back line as the record once uncontested
-   (same anti-forge floor, fewer keystrokes). This is a speed/safety tradeoff, not a pure convenience
+   that clearly reads as agreement — a name, "ok <name>", "đồng ý, <name>" (including combined
+   into `:start` Step 2's reply for P1/P2) — is enough. Compose the exact `CONFIRM G3: <Ticket> <Name> <Date>`
+   line from that reply and show it back once so the user sees exactly what gets written, then treat
+   that shown-back line as the record once uncontested (same anti-forge floor, fewer keystrokes). This is a speed/safety tradeoff, not a pure convenience
    shortcut: the anti-forge floor is preserved only because the exact line is shown back and the
    user gets one chance to contest it before it's written — if that show-back step is ever skipped,
    this stops being safe. This applies whether `:confirm` was called directly
@@ -53,4 +52,5 @@ other than P2 always requires the full flow below.
 5. Forbidden names: AI, ChatGPT, Claude, Copilot, Cursor, Assistant, Bot.
 6. Only then G3 PASS → `:plan`.
 7. Every confirmed NO/UNCLEAR claim must show the exact selected decision, owner role, and source
-   message—not a blanket phrase. Unknown authority for a Requirement change keeps G3 FAIL.
+   message—not a blanket phrase. For `Requirement change`, echo old -> new value and named authority
+   role explicitly. Unknown authority for a Requirement change keeps G3 FAIL.

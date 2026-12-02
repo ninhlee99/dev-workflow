@@ -8,6 +8,46 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Harness² self-improvement loop (`:evolve`):** added Level-1 (`Propose → Probe → Compose`,
+  project-only mid-ticket) and Level-2 (`/dev-workflow:evolve` + `references/harness2.md`)
+  evolution across 19 stages.
+- Added pure-Bash `bin/experience-log.sh` (telemetry JSONL + `budget --strict` context guard),
+  `bin/evolve-eval.sh` (deterministic eval gate), `bin/mini-task.sh` (wave model routing, atomic
+  mini-task checklist/evidence verification, and worklog merge), and `bin/lib/json.sh`.
+- Added parallel mini-task wave dispatch (`references/parallel-dispatch.md`), cost-optimal host
+  model routing (`references/model-routing.md`), 5-pillar per-agent/per-task/mini-task
+  anti-drift rules (`references/agent-guardrails.md`), and token-sharing templates
+  (`templates/shared-context.md`, `templates/mini-task-packet.md`).
+- Added `agents/harness2.md`, `rules/AGENTS.md`, and `hooks.json` (`bin/hook-session.sh`
+  `SessionStart` auto-activation, `bin/hook-guard.sh`, `bin/hook-stop.sh`).
+
+### Fixed
+
+- Trivial-lane detection is now one shared helper (`bin/lib/trivial.sh`) used by `check-gates.sh`,
+  `hook-guard.sh`, and `hook-stop.sh`. It accepts only the canonical
+  `Trivial: …, duplicate-scan clean, Risk=P2` line. Bold, `no`, `TBD` and placeholder values no
+  longer turn G1–AUDIT into warnings.
+- `hook-guard.sh` re-splits `bash -c "…"` bodies on `&&`/`;`/`|`, so `git add . && git push` inside
+  `bash -c` is no longer missed.
+- `check-gates.sh`: assertion evidence is read only from `## Assertion evidence`; placeholder ledger
+  commands and fix-log rows (`…`/`TBD`) are rejected; `Commit SHA` must be a bare 7–40 hex token;
+  findings tables accept `id`/`#` headers; `Flag name / N/A:` is parsed by value, not by label;
+  AUDIT refuses N/A for C1–C6 when the matching artifact (clarify decisions, plan, impl-log, review,
+  migration, feature flag) exists.
+- `mini-task.sh`: GREEN result must read as passing (`broken`, `10 failed`, `not ok` are rejected);
+  `dag-check` stops at the next section; `merge` replaces a stale slice and coverage row on re-merge;
+  `verify-dir` still reports ownership conflicts from packets that fail.
+- `experience-log.sh summary --min-tickets N` counts distinct tickets or projects. The SessionStart
+  `:evolve` nudge, `:status` and `:evolve` now use it instead of raw event counts.
+- `worklog-init.sh` normalizes `--type` (case-insensitive) and rejects invalid `--type`, `--risk`
+  and `--ui` values.
+- `:build` no longer invokes `:plan` on a Trivial ticket; `:start` follows `mini-task.sh route`
+  output instead of restating thresholds, and passes `04-plan.md`, `05-impl-log.md`, and
+  `02b-security.md` (P0) to the isolated `:review`.
+- `references/risk.md` Trivial threshold note now says `≤ 15 lines`, matching the rule above it.
+
 ### Changed
 
 - Renamed `:conflict` stage to `:clarify` (same G2/G5 role — surface spec-vs-code
@@ -60,10 +100,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Added `--claude`, `--cursor`, `--codex`, `--agy`, and `--all` shorthand flags; long-form
   `--host`/`--agent` remains supported and the default is Claude only.
-- Cursor and Codex now install all 16 stage skills as live links instead of stale copies/thin pointers.
+- Cursor and Codex now install all 19 stage skills as live links instead of stale copies/thin pointers.
 - Antigravity install now rebuilds, validates, and registers the complete bundle through `agy`.
 - Added isolated installer acceptance tests for every host selection and invalid input.
-- Enabled model invocation for all 16 Codex-visible skills and completed the validated Codex interface manifest.
+- Enabled model invocation for all 19 Codex-visible skills and completed the validated Codex interface manifest.
 - Synchronized install, update, verification, and troubleshooting guidance across all user docs.
 - Added a target-aware `uninstall.sh` with exact-path cleanup, Antigravity delegation, modified
   marketplace preservation, and isolated uninstall acceptance tests.

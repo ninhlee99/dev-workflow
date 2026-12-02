@@ -12,14 +12,15 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; filenames and logs count only when tied to executed assertions.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
-1. Refuse if `06-review-qa.md` still has P0/P1 Status=`OPEN` — run `/dev-workflow:fix` first.
-2. Fill `06b-test-evidence.md` (output + SHA + CI URL or junit path).
-3. Prefer real junit/xml path so `--strict` can parse failures=0.
-4. Run `/dev-workflow:check <Ticket> [slug] G8` (add `--strict` before merge path).
-5. Zero failing tests required.
+1. Refuse if `06-review-qa.md` still has P0/P1 Status=`OPEN` — run `/dev-workflow:fix` first. Never patch production code inside `:test`; if a test fails, stop and route to `:fix` or `:build`.
+2. Ensure tracked/untracked repo changes are committed cleanly (under `--strict`, dirty files fail SHA verification), then fill `06b-test-evidence.md` (output + SHA + CI URL or junit path).
+3. Run `bin/diff-hygiene.sh` + static checks (`typecheck` / `lint` / `build`) + security/dependency/secret check (if configured in repo, e.g. `npm audit`, `brakeman`, `gitleaks`, or diff secret scan) + regression suite + AC tests covering **Valid**, **Invalid/Error**, **Boundary/Edge**, and **Security** cases (`injection`, `authz`, `input bounds`, `leak`), logging every executed command with `Exit = 0`.
+4. If `Touches UI = Yes`: run any E2E/browser suite configured in `PROJECT.md` / repo (mandatory when present, not optional) or headless browser smoke check (Playwright / `webapp-evidence` / `orca` browser) to verify `QA handoff` oracles live across desktop + mobile viewports (Happy + error state, zero `console.error`/uncaught `pageerror`, no unexpected network >= 400), recording verified screenshot/recording file paths in `## Screenshots / recordings`.
+5. Prefer real junit/xml path (non-empty, `tests > 0`) so `--strict` can parse failures=0.
+6. Run `/dev-workflow:check <Ticket> [slug] G8` (add `--strict` before merge path).
+7. Zero failing tests required across all ledger rows.
 
 ## Non-strict vs `--strict` — what actually changes
 

@@ -15,19 +15,22 @@ Apply `references/skill-quality.md`; this stage owns provenance-backed knowledge
 
 Self-learn from brief and bootstrap workspace.
 Read `references/project-root.md`, `references/learning.md`, `references/locale.md`, `references/workspace-health.md`.
-If this is the first `/dev-workflow:*` command in this workspace (`domain-knowledge/INDEX.md`
-missing or its `Chat locale` field unset), ask `[LOCALE]` per `references/locale.md` **before**
-anything else — before creating the workspace, before the `[LEARNING]` business questions below.
+Apply `references/locale.md` (auto-detect language from message/env and record `Chat locale` in
+`domain-knowledge/INDEX.md`; show one switch line instead of blocking a turn unless there is zero
+clue).
 Reply and ask `[LEARNING]` in **user language**.
 Resolve/create `workspaces/<project-slug>/`; print `project=<slug> home=<path> locale=<code>`.
 Slug = real repo/org name, not a name invented from the brief's feature wording (see
 `references/learning.md` § Choosing the slug); use the user's explicit slug if they gave one, and
 reuse an existing workspace whose `PROJECT.md` already lists the same repo(s) instead of creating
 a new feature-named one.
-Fill `PROJECT.md` from `templates/workspaces/_project/PROJECT.md`'s exact structure (`Slug:` field
-included) — do not improvise the field layout, `bin/check-workspace.sh`'s W1 check expects that
-literal shape.
-Explore repos, capture facts; promote to `domain-knowledge/` only after answers; update INDEX.
+Fill `PROJECT.md` from `templates/workspaces/_project/PROJECT.md`'s exact structure (`Slug:` and
+`Deployment profile:` included) — do not improvise the field layout, `bin/check-workspace.sh`'s W1
+check expects that literal shape. Also inspect `package.json`, `Gemfile`, `pyproject.toml`,
+`Cargo.toml`, `Makefile`, or `.github/workflows/`, run a quick non-destructive smoke check (`--version`,
+`--list`, or targeted test/lint) so every entry in `## Verified commands` is verified exit 0 locally
+(or explicitly marked `UNVERIFIED`), and record verified dates for downstream `:plan`/`:build`/`:test`.
+Explore repos, capture facts; promote to `domain-knowledge/` (`business.md`, `architecture.md`, `conventions.md`, `glossary.md`, `domains/*.md`) only after answers; update INDEX. Capture concrete repo conventions in `conventions.md` (API/error shape, auth/tenant guard, DB transaction pattern, frontend state/fetch, test factories/mocks) and test prerequisites (`DB`/`Docker`/`env`) in `PROJECT.md` so downstream `:plan`/`:build` match repo idioms immediately.
 For every promoted material fact, record truth label, `path:line`/source, verified date, and confidence.
 List areas deliberately not explored; do not imply project-wide completeness from a targeted pass.
 After create: run `bin/check-workspace.sh <slug>` — must PASS before later stages.

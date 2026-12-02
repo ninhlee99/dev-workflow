@@ -33,8 +33,8 @@
 
 ### Canary / soak
 
-- **Canary %:** … (or N/A + reason)
-- **Soak time before 100%:** … (e.g. 30m / 24h)
+- **Canary %:** … (or `Standard CI rollout — P1 without migration/flag`, or `N/A + reason`)
+- **Soak time before 100%:** … (e.g. 30m / 24h, or `Standard CI rollout — monitor 30m post-deploy`)
 - **Abort criteria:** …
 - **Observable abort signal:** …
 

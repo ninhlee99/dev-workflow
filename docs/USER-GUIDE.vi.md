@@ -159,7 +159,11 @@ Bạn trả lời bằng `/dev-workflow:coaching` khi AI hiểu sai hoặc spec 
 /dev-workflow TICKET-123 https://your-tracker/TICKET-123
 ```
 
-AI phân tích một lần, hỏi một lần, rồi chạy tới **điểm dừng thật đầu tiên**. Bạn cũng có thể chạy
+AI tự nhận diện `Chat locale` ở lệnh đầu tiên (gõ `locale: <code>` để đổi bất kỳ lúc nào — không
+chặn mất 1 lượt), phân tích một lần (chạy probe tái hiện cho `Bug` nếu cần), hỏi một lần, rồi chạy
+khép kín qua `:plan` → `:build` → `:review` độc lập → `:fix?` (tối đa 2 lượt) → `:test` → `:check`.
+Với **P1/P2**, bạn có thể chốt luôn `CONFIRM G3` ngay trong câu trả lời Step 2 (`"1a, 2b — ok <tên>"`)
+và duyệt tổng hợp ship+audit ở bước cuối; **P0** giữ nguyên xác nhận tách biệt. Bạn cũng có thể chạy
 từng stage bằng tay (bên dưới).
 
 **Fix trivial thậm chí bỏ qua cả bước hỏi đó.** Nếu ticket có Risk=P2, chạm ≤1 file, ≤5 dòng, không
@@ -368,6 +372,7 @@ CLI:
 
 | Lệnh | Khi nào dùng | Bạn phải cung cấp |
 |---------|-------------|------------------|
+| `:decompose` | Yêu cầu dạng epic (>1 repo, trộn Type, >4 claims) | Mô tả hoặc path epic |
 | `:learning` | Project mới / knowledge trống | Brief hoặc path |
 | `:coaching` | AI sai / spec đã đổi | Chủ đề + sửa lỗi |
 | `:start` | Bắt đầu ticket | Ticket ID tùy chọn (tự suy ra nếu bỏ trống); + URL |
@@ -384,6 +389,7 @@ CLI:
 | `:audit` | Nhất quán ngữ nghĩa + con người ký xác nhận | Ticket ID (sau G9 PASS) |
 | `:clean` | Lưu trữ/xóa worklog ticket | Ticket ID; tùy chọn `--force` / `--purge` |
 | `:status` | Tôi đang ở đâu? | Ticket ID tùy chọn |
+| `:evolve` | Phân tích telemetry Harness² & nâng cấp skill/rule an toàn | Tùy chọn `--project <slug>` hoặc `--plugin` |
 | `:feedback` | Báo cáo bug/điểm khó chịu của dev-workflow | Mô tả tự do |
 
 Không có Ticket ID? `:start`/`:spec`/`:clarify`/`:plan`/`:build` vẫn chạy — không có gì bị từ chối.

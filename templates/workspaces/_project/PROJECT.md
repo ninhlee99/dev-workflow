@@ -5,6 +5,7 @@
 - **Updated:** [YYYY-MM-DD]
 - **Workspaces root:** `<workspaces-root>`
 - **Project home:** `~/.workspaces/<project-slug>/`
+- **Deployment profile:** ☐ web/service ☐ worker ☐ library/package ☐ mobile/desktop ☐ docs/config (inherited by `:ship`)
 
 ## Brief
 
@@ -16,6 +17,12 @@
 | Repo slug | Path on disk | Role |
 |---|---|---|
 | | | |
+
+## Verified commands (cached by `:learning` / `:plan`)
+
+| Repo | Test (unit/file) | Regression suite | Typecheck / Build | Lint | Prerequisites (DB/Docker/env) | Verified at |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
 ## Layout
 

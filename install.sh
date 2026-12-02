@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean feedback)
+STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
 VENDORED_SKILLS=(grilling tdd)
 TARGET_HOST="claude"
 TARGET_EXPLICIT=0
@@ -95,7 +95,7 @@ fi
 
 prepare_source() {
   local s local_dest
-  for _bin in check-gates.sh check-workspace.sh clean-worklog.sh pilot-score.sh; do
+  for _bin in check-gates.sh check-workspace.sh clean-worklog.sh pilot-score.sh experience-log.sh evolve-eval.sh mini-task.sh worklog-init.sh diff-hygiene.sh hook-session.sh hook-guard.sh hook-stop.sh; do
     if [[ -f "$PLUGIN_DIR/bin/$_bin" ]]; then
       chmod +x "$PLUGIN_DIR/bin/$_bin"
     fi
@@ -132,9 +132,39 @@ install_colon_commands() {
     [[ -f "$src" ]] || continue
     # A command and its skill share the name dev-workflow:<stage>, so the
     # Skill tool resolves to the command and "Invoke `skills/<stage>`" can
-    # never load the skill. Point the installed copy at the skill file.
-    sed -E 's#Invoke `skills/([A-Za-z0-9_-]+)`\.?#Read `'"$PLUGIN_DIR"'/skills/\1/SKILL.md` with the Read tool and follow it; read every file it names relative to `'"$PLUGIN_DIR"'/skills/\1/` (e.g. `references/x.md` is `'"$PLUGIN_DIR"'/skills/\1/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `'"$PLUGIN_DIR"'`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN='"$PLUGIN_DIR"' '"$PLUGIN_DIR"'/bin/check-workspace.sh`.#' \
-      "$src" > "$dest/$(basename "$src")"
+    # never load the skill. Point the installed copy at the skill file and
+    # rewrite bare references/ and bin/ paths relative to PLUGIN_DIR.
+    DW_PLUGIN_DIR="$PLUGIN_DIR" awk '
+      BEGIN { pdir = ENVIRON["DW_PLUGIN_DIR"] }
+      {
+        line = $0
+        while (match(line, /Invoke `skills\/[A-Za-z0-9_-]+`\.?/)) {
+          tok = substr(line, RSTART, RLENGTH)
+          stage = tok
+          sub(/^Invoke `skills\//, "", stage)
+          sub(/`\.?$/, "", stage)
+          repl = "Read `" pdir "/skills/" stage "/SKILL.md` with the Read tool and follow it; read every file it names relative to `" pdir "/skills/" stage "/` (e.g. `references/x.md` is `" pdir "/skills/" stage "/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `" pdir "`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN=" pdir " " pdir "/bin/check-workspace.sh`."
+          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
+        }
+        while (match(line, /Read `references\/[^`]+`/)) {
+          tok = substr(line, RSTART, RLENGTH)
+          ref = tok
+          sub(/^Read `references\//, "", ref)
+          sub(/`$/, "", ref)
+          repl = "Read `" pdir "/references/" ref "`"
+          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
+        }
+        while (match(line, /Run `bin\/[^`]+`/)) {
+          tok = substr(line, RSTART, RLENGTH)
+          binf = tok
+          sub(/^Run `bin\//, "", binf)
+          sub(/`$/, "", binf)
+          repl = "Run `DEV_WORKFLOW_PLUGIN=" pdir " " pdir "/bin/" binf "`"
+          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
+        }
+        print line
+      }
+    ' "$src" > "$dest/$(basename "$src")"
     echo "  [$label] $(basename "$src")"
   done
   for f in "$dest"/dev-workflow-*.md; do
@@ -169,9 +199,17 @@ install_vendored_skills_if_missing() {
 
 install_claude() {
   echo "==> Claude Code"
-  mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands"
+  mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands" "$HOME/.claude/agents"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/skills/dev-workflow-plugin"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/plugins/dev-workflow"
+  if [[ -f "$PLUGIN_DIR/agents/harness2.md" ]]; then
+    # Strip Antigravity-only frontmatter and translate tool names for Claude Code subagent format
+    awk '
+      /^subagent:|^mainAgent:/ { next }
+      /^tools:/ { print "tools: Read, Edit, Write, Bash"; next }
+      { print }
+    ' "$PLUGIN_DIR/agents/harness2.md" >"$HOME/.claude/agents/dev-workflow-harness2.md"
+  fi
   install_colon_commands "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
     install_colon_commands "$PROJECT_CLAUDE_CMDS" "project-claude-command"
@@ -231,6 +269,7 @@ install_antigravity() {
   bash "$PLUGIN_DIR/hosts/antigravity/rebuild.sh"
   agy plugin validate "$PLUGIN_DIR/hosts/antigravity"
   agy plugin install "$PLUGIN_DIR/hosts/antigravity"
+  install_vendored_skills_if_missing "$HOME/.gemini/config/skills" "antigravity-skill"
   echo "  Restart/reload Antigravity, then run /dev-workflow:status"
 }
 

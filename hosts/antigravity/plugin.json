@@ -2,7 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "dev-workflow",
   "version": "0.4.0",
-  "description": "Evidence-backed requirements and delivery with type-specific investigation, TDD, G0-G9 gates, and C1-C8 semantic audit.",
+  "description": "Evidence-backed requirements and delivery: type-specific investigation, G0-G9 structural gates, and C1-C8 semantic audit.",
+  "logo": "assets/logo/favicon.svg",
   "author": {
     "name": "Ninh Lee",
     "email": "levanninh2101@gmail.com"

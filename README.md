@@ -80,7 +80,7 @@ diagram and the full stage-by-stage walkthrough.
 | `/dev-workflow:ship` | Ship safety checklist (gate G9) |
 | `/dev-workflow:audit` | Semantic coherence check + human sign-off |
 
-Full command reference (all 16, arguments, and when each runs standalone):
+Full command reference (all 19, arguments, and when each runs standalone):
 [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet).
 
 ## Gates & risk

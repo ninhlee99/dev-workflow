@@ -1,4 +1,4 @@
-# 03 Clarify artifacts
+# 03 Clarify artifacts (reference)
 
 Follow `references/clarify-check.md` for the concrete steps.
 

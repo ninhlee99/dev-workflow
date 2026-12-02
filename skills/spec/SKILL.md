@@ -13,8 +13,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md` and the authoritative `references/stage-contract.md`.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 No Ticket ID given → follow `references/task-isolation.md` "No Ticket ID given": proceed with
 this stage normally; only derive an `adhoc-<slug>` worklog name once a decision actually needs
@@ -47,15 +46,21 @@ is not Refactor — reclassify it and run this stage's full process for it.
 Normalize requirements into worklog. Attach a source/truth label to each decision-driving
 requirement. Reporter wording is `DOCUMENTED`, not independently verified, unless corroborated;
 analyst inference remains `INFERRED`.
-Set **Risk** per `references/risk.md`.
-If P0: create `02b-security.md` from template (`references/security.md`).
+Set **Risk** per `references/risk.md` and header flags (`Touches UI?`, `Touches DB/Schema?`, `Breaking API?`).
+Use `bin/worklog-init.sh <Ticket_ID> --type ... --risk ... --ui ...` to initialize missing worklog files fast.
+If `Touches DB/Schema = Yes` or `Breaking API = Yes`, record expand-contract / zero-downtime deploy constraints (old-code compat, lock-free index, batch backfill) in `## Non-functional & API contract oracle` before `:plan`.
+If P0: create `02b-security.md` from template (`references/security.md`) and apply its OWASP checklist.
 
-Also invoke the `security-review` skill against the pending/planned changes for broader
-OWASP-style coverage on top of the required `02b-security.md` template above — it does not
-replace the template. Fold any findings it surfaces into `02b-security.md`.
-Fill Scenario AC + NEG/PERM/EDGE (+ UI if needed).
+If an external `security-review` skill is installed, also invoke it against the pending/planned
+changes for broader coverage on top of `02b-security.md` — it is optional and does not replace
+the template or `references/security.md`. Fold any findings into `02b-security.md`.
+Fill Scenario AC + NEG/PERM/EDGE (+ UI if needed). When touching APIs, webhooks, background
+jobs, or state transitions (`Touches UI = No` or full-stack), fill `## Non-functional & API contract
+oracle` (status code, response/event schema, idempotency/double-submit, pagination/timeout bounds,
+and observability/PII-audit constraints) or mark N/A.
 
-If Touches UI = Yes: fill the **QA handoff — testable oracle** table in `02-spec.md`. This
+If Touches UI = Yes: fill `## UI states` (including double-submit/optimistic rollback, mobile/responsive,
+and keyboard/a11y focus) and the **QA handoff — testable oracle** table in `02-spec.md`. This
 worklog does not run QA itself — that happens later, outside this pipeline, by a human tester or
 a tool like `qa-intelligence`. Its only job here is to make sure whoever does QA next can design
 test cases **from this file alone**, without asking the dev what a field is called or what

@@ -9,6 +9,7 @@
   "homepage": "https://github.com/ninhlee99/dev-workflow",
   "repository": "https://github.com/ninhlee99/dev-workflow",
   "license": "MIT",
+  "hooks": "./.claude-plugin/hooks.json",
   "keywords": [
     "spec",
     "requirements",

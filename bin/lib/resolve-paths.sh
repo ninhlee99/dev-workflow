@@ -18,6 +18,36 @@ _dw_slugify() {
   echo "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//; s/-+/-/g'
 }
 
+_dw_expand_tilde() {
+  local p="$1"
+  case "$p" in
+    '~') printf '%s\n' "$HOME" ;;
+    '~/'*) printf '%s\n' "${HOME}${p:1}" ;;
+    *) printf '%s\n' "$p" ;;
+  esac
+}
+
+# Print "<repo-slug>|<expanded-path>" rows from PROJECT.md's Repos table.
+_dw_list_project_repos() {
+  local pf="$1"
+  [[ -f "$pf" ]] || return 0
+  local rslug rpath
+  while IFS='|' read -r rslug rpath; do
+    [[ -z "$rpath" ]] && continue
+    rpath="$(_dw_expand_tilde "$rpath")"
+    printf '%s|%s\n' "$rslug" "$rpath"
+  done < <(awk -F'|' '
+    /^##[[:space:]]+Repos/ { in_repos = 1; next }
+    /^##[[:space:]]/ && in_repos { in_repos = 0 }
+    in_repos && /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ && $0 !~ /^\|[[:space:]]*Repo slug/ {
+      s = $2; p = $3
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); gsub(/`/, "", s)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); gsub(/`/, "", p)
+      if (p != "" && p != "…" && p != "..." && p !~ /^\[.*\]$/) print s "|" p
+    }
+  ' "$pf" 2>/dev/null)
+}
+
 _dw_default_workspaces_root() {
   echo "${HOME}/.workspaces"
 }
@@ -43,12 +73,12 @@ _dw_project_home_from_root() {
 _dw_match_project_by_cwd_repo() {
   local root="$1" cwd="$2"
   local -a matches=()
-  local pf slug repo_path real_repo_path real_cwd
+  local pf slug _rslug repo_path real_repo_path real_cwd
   real_cwd="$(cd "$cwd" 2>/dev/null && pwd || echo "$cwd")"
   for pf in "$root"/*/PROJECT.md "$root/workspaces"/*/PROJECT.md; do
     [[ -f "$pf" ]] || continue
     slug="$(basename "$(dirname "$pf")")"
-    while IFS= read -r repo_path; do
+    while IFS='|' read -r _rslug repo_path; do
       [[ -z "$repo_path" ]] && continue
       real_repo_path="$(cd "$repo_path" 2>/dev/null && pwd || echo "")"
       [[ -z "$real_repo_path" ]] && continue
@@ -56,18 +86,11 @@ _dw_match_project_by_cwd_repo() {
         matches+=("$slug")
         break
       fi
-    done < <(awk -F'|' '
-      /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ && $0 !~ /^\|[[:space:]]*Repo slug/ {
-        p = $3
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", p)
-        gsub(/`/, "", p)
-        if (p != "") print p
-      }
-    ' "$pf" 2>/dev/null)
+    done < <(_dw_list_project_repos "$pf")
   done
   # dedupe (a project could list the same repo path twice)
   local -a uniq=()
-  local m seen
+  local m seen s
   for m in "${matches[@]:-}"; do
     [[ -z "$m" ]] && continue
     seen=0
@@ -92,7 +115,9 @@ resolve_plugin_dir() {
     "${HOME}/.claude/skills/dev-workflow-plugin" \
     "${HOME}/.claude/plugins/dev-workflow" \
     "${HOME}/.codex/plugins/dev-workflow" \
-    "${HOME}/.cursor/skills/dev-workflow"
+    "${HOME}/.cursor/skills/dev-workflow" \
+    "${HOME}/.gemini/config/plugins/dev-workflow" \
+    "${HOME}/.gemini/antigravity/plugins/dev-workflow"
   do
     if [[ -x "${cand}/bin/check-gates.sh" ]]; then
       DEV_WORKFLOW_PLUGIN_DIR="$(cd "$cand" && pwd)"
@@ -170,13 +195,13 @@ _dw_slug_from_marker() {
   local dir="$1"
   local f="$dir/.dev-workflow.json"
   [[ -f "$f" ]] || return 1
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$f" <<'PY' 2>/dev/null
-import json,sys
-d=json.load(open(sys.argv[1]))
-print(d.get("projectSlug") or d.get("slug") or "")
-PY
+  local flat slug=""
+  flat="$(tr '\r\n' '  ' < "$f" 2>/dev/null || true)"
+  slug="$(printf '%s' "$flat" | sed -nE 's/.*"projectSlug"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p')"
+  if [[ -z "$slug" ]]; then
+    slug="$(printf '%s' "$flat" | sed -nE 's/.*"slug"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p')"
   fi
+  printf '%s\n' "$slug"
 }
 
 # Infer project slug from user tree (no product hardcode).
@@ -200,13 +225,13 @@ resolve_project_slug() {
     slug="$(_dw_match_project_by_cwd_repo "$root" "$PWD" || true)"
     if [[ -n "${slug:-}" ]]; then
       DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_slugify "$slug")"
-      DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
+      export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
       return 0
     fi
     slug="$(_dw_slug_from_marker "$root" || true)"
     if [[ -n "${slug:-}" ]]; then
       DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(_dw_slugify "$slug")"
-      DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
+      export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
       return 0
     fi
     # nearest workspaces/*/PROJECT.md or ~/.workspaces/<slug>/PROJECT.md
@@ -223,7 +248,7 @@ resolve_project_slug() {
     done
     if [[ ${#homes[@]} -eq 1 ]]; then
       DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="${homes[0]}"
-      DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
+      export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$root"
       return 0
     fi
     # More than one project under this root and no explicit --project hint:
@@ -304,37 +329,86 @@ resolve_project_home() {
   return 0
 }
 
-# Find worklog dir for ticket under auto-detected roots.
-resolve_worklog_dir() {
+# Resolve worklog dir into DEV_WORKFLOW_WORKLOG_DIR and populate resolved project vars
+# in the caller's shell (avoids losing globals in $(...) subshells).
+resolve_worklog_vars() {
   local ticket="$1"
-  local slug="${2:-}"
-  local root candidate
+  local hint="${2:-${DEV_WORKFLOW_PROJECT_SLUG:-}}"
+  local slug="" root candidate
+  DEV_WORKFLOW_WORKLOG_DIR=""
 
-  resolve_project_slug "$slug" || true
-  slug="${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}"
+  if [[ -n "$hint" ]]; then
+    slug="$(_dw_slugify "$hint")"
+  elif resolve_project_slug "" 2>/dev/null; then
+    slug="${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}"
+  fi
 
   while IFS= read -r root; do
     [[ -z "$root" ]] && continue
     if [[ -n "$slug" ]]; then
       candidate="$(_dw_project_home_from_root "$root" "$slug")/worklogs/$ticket"
       if [[ -d "$candidate" ]]; then
-        echo "$(cd "$candidate" && pwd)"
-        DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$(cd "$root" && pwd)"
+        DEV_WORKFLOW_WORKLOG_DIR="$(cd "$candidate" && pwd)"
+        export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$(cd "$root" && pwd)"
         DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$slug"
         DEV_WORKFLOW_PROJECT_HOME="$(cd "$(_dw_project_home_from_root "$root" "$slug")" && pwd)"
         return 0
       fi
-    else
+    fi
+    if [[ -z "$hint" ]]; then
+      local -a found=()
       for candidate in "$root/workspaces"/*/worklogs/"$ticket" "$root"/*/worklogs/"$ticket"; do
-        if [[ -d "$candidate" ]]; then
-          echo "$(cd "$candidate" && pwd)"
-          DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$(cd "$root" && pwd)"
-          DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(basename "$(dirname "$(dirname "$candidate")")")"
-          DEV_WORKFLOW_PROJECT_HOME="$(cd "$(dirname "$(dirname "$candidate")")" && pwd)"
-          return 0
-        fi
+        [[ -d "$candidate" ]] && found+=("$candidate")
       done
+      if [[ ${#found[@]} -eq 1 ]]; then
+        candidate="${found[0]}"
+        DEV_WORKFLOW_WORKLOG_DIR="$(cd "$candidate" && pwd)"
+        export DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED="$(cd "$root" && pwd)"
+        DEV_WORKFLOW_PROJECT_SLUG_RESOLVED="$(basename "$(dirname "$(dirname "$candidate")")")"
+        DEV_WORKFLOW_PROJECT_HOME="$(cd "$(dirname "$(dirname "$candidate")")" && pwd)"
+        return 0
+      elif [[ ${#found[@]} -gt 1 ]]; then
+        echo "ERROR: ambiguous ticket=$ticket across multiple projects under $root. Pass --project <slug>." >&2
+        return 1
+      fi
     fi
   done < <(_dw_collect_workspace_roots)
+  return 1
+}
+
+# Find worklog dir for ticket under auto-detected roots (prints path on stdout).
+resolve_worklog_dir() {
+  local ticket="$1"
+  local slug="${2:-}"
+  resolve_worklog_vars "$ticket" "$slug" || return 1
+  printf '%s\n' "$DEV_WORKFLOW_WORKLOG_DIR"
+}
+
+# Resolve ticket + worklog from current git branch inside cwd (used by hooks).
+# Sets DEV_WORKFLOW_TICKET_RESOLVED and DEV_WORKFLOW_WORKLOG_DIR on success.
+resolve_ticket_worklog_from_cwd() {
+  DEV_WORKFLOW_TICKET_RESOLVED=""
+  local branch leaf=""
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  [[ -n "$branch" && "$branch" != "HEAD" ]] || return 1
+  if [[ "$branch" =~ ([A-Za-z][A-Za-z0-9]*-[0-9]+|adhoc-[a-z0-9-]+) ]]; then
+    if resolve_worklog_vars "${BASH_REMATCH[1]}" "" 2>/dev/null; then
+      DEV_WORKFLOW_TICKET_RESOLVED="${BASH_REMATCH[1]}"
+      return 0
+    fi
+  fi
+  leaf="${branch##*/}"
+  if [[ -n "$leaf" ]] && resolve_worklog_vars "$leaf" "" 2>/dev/null; then
+    DEV_WORKFLOW_TICKET_RESOLVED="$leaf"
+    return 0
+  fi
+  if resolve_project_home "" 2>/dev/null && [[ -f "${DEV_WORKFLOW_PROJECT_HOME}/worklogs/.active-ticket" ]]; then
+    local active_t
+    active_t="$(head -1 "${DEV_WORKFLOW_PROJECT_HOME}/worklogs/.active-ticket" | tr -d '[:space:]')"
+    if [[ -n "$active_t" ]] && resolve_worklog_vars "$active_t" "${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}" 2>/dev/null; then
+      DEV_WORKFLOW_TICKET_RESOLVED="$active_t"
+      return 0
+    fi
+  fi
   return 1
 }

@@ -38,12 +38,13 @@ jobs:
           TICKET: ${{ github.event.inputs.ticket || github.head_ref }}
           PROJECT: ${{ github.event.inputs.project || github.event.repository.name }}
           MIN: ${{ github.event.inputs.min_gate || 'G9' }}
+          DEV_WORKFLOW_WORKSPACES_ROOT: ${{ vars.DEV_WORKFLOW_WORKSPACES_ROOT || format('{0}/.workspaces', github.workspace) }}
         run: |
           chmod +x "$PLUGIN/bin/check-gates.sh"
-          # Prefer explicit ticket input; else parse TICKET-123 from branch name
+          # Prefer explicit pure Ticket-ID input; else extract TICKET-123 from branch name
           T="$TICKET"
-          if [[ ! "$T" =~ [A-Za-z0-9]+-[0-9]+ ]]; then
-            T="$(echo "$GITHUB_HEAD_REF" | grep -oE '[A-Za-z][A-Za-z0-9]*-[0-9]+' | head -1 || true)"
+          if [[ ! "$T" =~ ^[A-Za-z][A-Za-z0-9]*-[0-9]+$ ]]; then
+            T="$(printf '%s' "$T" | grep -oE '[A-Za-z][A-Za-z0-9]*-[0-9]+' | head -1 || true)"
           fi
           [[ -n "$T" ]] || { echo "Set ticket input or name branch with Ticket-ID"; exit 2; }
           "$PLUGIN/bin/check-gates.sh" "$T" --project "$PROJECT" --min "$MIN" --strict --verify-net --json

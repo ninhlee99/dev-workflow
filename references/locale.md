@@ -2,47 +2,32 @@
 
 Every stage must **setup and reply in the user's language**.
 
-## Setup — ask once per workspace, on the first command
+## Setup — auto-detect once per workspace, non-blocking
 
-The **first `/dev-workflow:*` command run in a workspace** (any command — `:learning`, `:spec`,
-`:start`, whichever the user reaches for first) must ask explicitly, before doing anything else:
+On the **first `/dev-workflow:*` command run in a workspace**, check `domain-knowledge/INDEX.md`'s
+`Chat locale` field:
 
-```
-[LOCALE] What language should I use for chat, questions, and status updates in this workspace?
-(Gate keywords like CONFIRM G3: and PASS/FAIL always stay English regardless of your answer.)
-```
-
-Do not skip this by silently inferring from the language of the user's message — a user typing
-in English does not necessarily want English replies (e.g. pasting an English ticket title while
-preferring Vietnamese chat). Ask once, then never ask again for this workspace.
-
-**How to tell it's the first command:** check `domain-knowledge/INDEX.md`'s `Chat locale` field.
-
-- Field missing, or `domain-knowledge/` doesn't exist yet → this is the first command. Ask
-  `[LOCALE]` before anything else (before creating the workspace, before `:learning`'s own
-  business-domain questions). Write the answer to `Chat locale` on `domain-knowledge/INDEX.md`
-  as part of workspace bootstrap.
-- Field already set to a real value (not a `[vi|en|ja|…]` placeholder) → do not ask again. Read
-  it and use it for the rest of this session and every future one, silently.
-
-## Detect (fallback only — after the one-time ask above has already happened)
-
-Once `Chat locale` is set, that value is authoritative. Do not re-derive language from the
-latest message on every turn — that reopens exactly the "guessed wrong" problem the one-time ask
-exists to close. Only fall back to inference when `domain-knowledge/` cannot be resolved at all
-(e.g. a command run outside any workspace context):
-
-1. `DEV_WORKFLOW_LANG` / `LANG` / editor UI locale if known.
-2. Language of the user's message in this chat.
-3. Default English, and note in the reply that this is a guess pending a real workspace to store
-   the answer in.
-
-Store choice on worklog INDEX too when starting a ticket (mirrors the workspace-level setting,
-kept per-ticket for worklog portability):
+- **Field already set** to a real value (`vi`, `en`, `ja`, etc., not `[vi|en|ja|…]`) → do not ask
+  or announce; use it silently for the rest of this session and future ones.
+- **Field missing, placeholder, or `domain-knowledge/` not created yet** → infer immediately in
+  priority order so the user does not lose a whole turn just to pick a language:
+  1. Explicit `locale: <code>` override in the message, or `DEV_WORKFLOW_LANG` / `LANG`.
+  2. Language of the user's current message/brief (e.g., Vietnamese prompt → `vi`, Japanese → `ja`,
+     English → `en`).
+  3. Only if both 1 and 2 give zero clue (e.g., bare `/dev-workflow:status` with no text and C.UTF-8),
+     ask `[LOCALE]` once.
+  Write the resolved `Chat locale` to `domain-knowledge/INDEX.md` (single workspace source — do not duplicate it per ticket)
+  and prepend one short switch line at the top of the reply, then **proceed immediately**:
 
 ```
-- **Chat locale:** vi | en | ja | …
+[LOCALE] Chat language: <lang> (reply "locale: <code>" anytime to switch; gate keywords stay English).
 ```
+
+## Detect (fallback outside workspace)
+
+Once `Chat locale` is set in `domain-knowledge/INDEX.md`, that value is authoritative — never silently drift across turns unless
+the user explicitly says `locale: <code>`. Outside any resolvable workspace, use the same order
+(`DEV_WORKFLOW_LANG` / `LANG` → message language → English).
 
 ## Reply rules
 
