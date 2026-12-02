@@ -29,9 +29,11 @@ Avoid subagent spawn overhead (`~3k–8k` tokens per worker) on small/medium sin
 
 When using `parallel-workers` (up to 10s–100s of units):
 
+- **Concurrency cap (3–5 builders at once):** a larger wave runs in batches of 3–5, so a wrong contract surfaces before it is repeated across many workers.
 - **Partition into Waves:** group independent tasks with no mutual dependency into `Wave 1`, `Wave 2`, …
 - **Disjoint File Ownership (Mandatory within a Wave):** two workers in the same wave MUST NOT edit the same file (`Owned files` disjoint; enforced by `bin/mini-task.sh verify-dir`).
 - **Contract Freeze Before Wave 1:** API payloads, schemas, types, and shared helper signatures are frozen into `shared-context.md` before spawning Wave 1 workers.
+- **Retire bloated agents:** reuse a builder or reviewer for follow-up rounds while its context is small; past roughly 100k tokens (or when the host reports it nearly full), spawn a fresh one with a short brief: task, `Owned files`, open findings, packet path. Re-register its ID with `mini-task.sh peers`. A fresh reviewer stays isolated from builder reasoning.
 - **Live Peer Exchange (`send_message` / `/swarm`):**
   1. Coordinator spawns all Wave `k` `builder` subagents concurrently (`invoke_subagent` / `Agent`), registers their IDs in `shared-context.md` via `bin/mini-task.sh peers <Ticket> --wave <k> --entry "<MT-ID>|<agent-id>|builder|<owned-files>"`, and passes peer IDs when launching or via `send_message`.
   2. **Builder ↔ Sibling Builder:** if a running worker discovers a shared helper, contract edge, or boundary question, it messages the affected peer + Coordinator directly (`<= 5` lines: `[MT-ID -> target] <fact/question>`) instead of waiting for Wave end or guessing.
