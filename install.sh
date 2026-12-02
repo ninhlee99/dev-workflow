@@ -124,54 +124,56 @@ install_stage_links() {
   rm -rf "$dest_root/dev-workflow-qa"
 }
 
-install_colon_commands() {
-  local dest="$1" label="$2" src f
-  mkdir -p "$dest"
+# Slash commands are generated from skills/ — the plugin ships no commands/ dir.
+# Claude Code namespaces plugin skills itself (/dev-workflow:<stage>), so a
+# plugin commands/ dir or per-stage user commands only duplicate every entry.
+# Claude therefore gets just the bare /dev-workflow entry alias; Cursor, which
+# does not load the plugin, also gets one /dev-workflow:<stage> per stage.
+remove_stale_commands() {
+  local dest="$1" f
   shopt -s nullglob
-  for src in "$PLUGIN_DIR"/commands/dev-workflow.md "$PLUGIN_DIR"/commands/dev-workflow:*.md; do
-    [[ -f "$src" ]] || continue
-    # A command and its skill share the name dev-workflow:<stage>, so the
-    # Skill tool resolves to the command and "Invoke `skills/<stage>`" can
-    # never load the skill. Point the installed copy at the skill file and
-    # rewrite bare references/ and bin/ paths relative to PLUGIN_DIR.
-    DW_PLUGIN_DIR="$PLUGIN_DIR" awk '
-      BEGIN { pdir = ENVIRON["DW_PLUGIN_DIR"] }
-      {
-        line = $0
-        while (match(line, /Invoke `skills\/[A-Za-z0-9_-]+`\.?/)) {
-          tok = substr(line, RSTART, RLENGTH)
-          stage = tok
-          sub(/^Invoke `skills\//, "", stage)
-          sub(/`\.?$/, "", stage)
-          repl = "Read `" pdir "/skills/" stage "/SKILL.md` with the Read tool and follow it; read every file it names relative to `" pdir "/skills/" stage "/` (e.g. `references/x.md` is `" pdir "/skills/" stage "/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `" pdir "`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN=" pdir " " pdir "/bin/check-workspace.sh`."
-          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
-        }
-        while (match(line, /Read `references\/[^`]+`/)) {
-          tok = substr(line, RSTART, RLENGTH)
-          ref = tok
-          sub(/^Read `references\//, "", ref)
-          sub(/`$/, "", ref)
-          repl = "Read `" pdir "/references/" ref "`"
-          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
-        }
-        while (match(line, /Run `bin\/[^`]+`/)) {
-          tok = substr(line, RSTART, RLENGTH)
-          binf = tok
-          sub(/^Run `bin\//, "", binf)
-          sub(/`$/, "", binf)
-          repl = "Run `DEV_WORKFLOW_PLUGIN=" pdir " " pdir "/bin/" binf "`"
-          line = substr(line, 1, RSTART - 1) repl substr(line, RSTART + RLENGTH)
-        }
-        print line
-      }
-    ' "$src" > "$dest/$(basename "$src")"
-    echo "  [$label] $(basename "$src")"
-  done
-  for f in "$dest"/dev-workflow-*.md; do
-    [[ -e "$f" ]] || continue
+  for f in "$dest"/dev-workflow.md "$dest"/dev-workflow:*.md "$dest"/dev-workflow-*.md; do
     rm -f "$f"
   done
   shopt -u nullglob
+}
+
+skill_pointer() {
+  local stage="$1" sdir="$PLUGIN_DIR/skills/$1"
+  printf 'Read `%s/SKILL.md` with the Read tool and follow it; read every file it names relative to `%s/` (e.g. `references/x.md` is `%s/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `%s`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN=%s %s/bin/check-workspace.sh`.\n' \
+    "$sdir" "$sdir" "$sdir" "$PLUGIN_DIR" "$PLUGIN_DIR" "$PLUGIN_DIR"
+}
+
+write_command() {
+  local file="$1" stage="$2" desc="$3" hint
+  hint="$(grep -m1 '^argument-hint:' "$PLUGIN_DIR/skills/$stage/SKILL.md" || true)"
+  {
+    echo "---"
+    echo "description: \"$desc\""
+    [[ -n "$hint" ]] && echo "$hint"
+    echo "---"
+    echo
+    echo "Arguments: \$ARGUMENTS"
+    echo
+    skill_pointer "$stage"
+  } >"$file"
+}
+
+install_entry_command() {
+  local dest="$1" label="$2"
+  mkdir -p "$dest"
+  remove_stale_commands "$dest"
+  write_command "$dest/dev-workflow.md" start "Default entry point: analyze once, ask once, run to the first real stop."
+  echo "  [$label] dev-workflow.md"
+}
+
+install_stage_commands() {
+  local dest="$1" label="$2" s
+  install_entry_command "$dest" "$label"
+  for s in "${STAGES[@]}"; do
+    write_command "$dest/dev-workflow:$s.md" "$s" "dev-workflow $s stage."
+  done
+  echo "  [$label] dev-workflow:<stage>.md x${#STAGES[@]}"
 }
 
 install_vendored_skill_if_missing() {
@@ -210,9 +212,9 @@ install_claude() {
       { print }
     ' "$PLUGIN_DIR/agents/harness2.md" >"$HOME/.claude/agents/dev-workflow-harness2.md"
   fi
-  install_colon_commands "$HOME/.claude/commands" "claude-command"
+  install_entry_command "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
-    install_colon_commands "$PROJECT_CLAUDE_CMDS" "project-claude-command"
+    install_entry_command "$PROJECT_CLAUDE_CMDS" "project-claude-command"
   fi
   install_vendored_skills_if_missing "$HOME/.claude/skills" "claude-skill"
   echo "  Reload plugins, then run /dev-workflow:status"
@@ -221,7 +223,7 @@ install_claude() {
 install_cursor() {
   echo "==> Cursor"
   mkdir -p "$HOME/.cursor/commands" "$HOME/.cursor/skills"
-  install_colon_commands "$HOME/.cursor/commands" "cursor-command"
+  install_stage_commands "$HOME/.cursor/commands" "cursor-command"
   rm -rf "$HOME/.cursor/skills/dev-workflow"
   install_stage_links "$HOME/.cursor/skills" "cursor-skill"
   install_vendored_skills_if_missing "$HOME/.cursor/skills" "cursor-skill"

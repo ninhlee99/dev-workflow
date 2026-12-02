@@ -1,7 +1,7 @@
 # Structure — dev-workflow v0.4
 
 Annotated repository layout. Edit the owning source (`skills/`, `references/`, `templates/`,
-`commands/`, or `bin/`), then rerun `bash install.sh` with the original target flag whenever
+or `bin/`), then rerun `bash install.sh` with the original target flag whenever
 host-installed copies or links need refreshing.
 
 ---
@@ -25,15 +25,13 @@ dev-workflow/
 │   ├── pilot-score.sh              # 10-ticket measurable success bar
 │   └── lib/
 │       ├── resolve-paths.sh        # Project/workspace/slug resolution
-│       └── json.sh                 # POSIX/awk JSON serialization helpers
+│       ├── json.sh                 # POSIX/awk JSON serialization helpers
+│       ├── secrets.sh              # Shared secret-detection ERE (hook-guard + diff-hygiene)
+│       └── trivial.sh              # Shared canonical Trivial-lane predicate
 │
 ├── agents/harness2.md              # Auto-active Harness² agent
 ├── rules/AGENTS.md                 # Auto-active Harness² + routing discipline
 ├── hooks.json                      # Lifecycle hooks (SessionStart / PreToolUse / Stop)
-│
-├── commands/                       # Slash commands (Cursor / Claude)
-│   ├── dev-workflow.md             # alias → :start
-│   └── dev-workflow:<stage>.md     # one file per stage
 │
 ├── skills/<stage>/SKILL.md         # Stage instructions (AI)
 │   ├── references/ → ../../references
@@ -77,11 +75,14 @@ dev-workflow/
 │
 ├── docs/
 │   ├── INSTALL.md                  # Install/update/verify by host
-│   └── USER-GUIDE.md               # Day-to-day usage (start here for humans)
+│   ├── USER-GUIDE.md               # Day-to-day usage (English)
+│   ├── USER-GUIDE.vi.md            # Day-to-day usage (Tiếng Việt)
+│   └── USER-GUIDE.ja.md            # Day-to-day usage (日本語)
 │
 ├── fixtures/workspaces/demo/       # Checker smoke data + sample pilot
 ├── hosts/antigravity/              # Antigravity bundle
-├── .claude-plugin/ .cursor-plugin/ .codex-plugin/
+├── .claude-plugin/                 # Claude Code manifest & hooks (.claude-plugin/hooks.json)
+├── .cursor-plugin/ .codex-plugin/
 ├── plugin.json
 ├── install.sh
 ├── update.sh

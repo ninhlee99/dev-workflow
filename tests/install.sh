@@ -29,7 +29,8 @@ run_install_without_agy() {
 new_home
 if run_install &&
    [[ -L "$TEST_HOME/.claude/plugins/dev-workflow" ]] &&
-   [[ -f "$TEST_HOME/.claude/commands/dev-workflow:audit.md" ]] &&
+   [[ -f "$TEST_HOME/.claude/commands/dev-workflow.md" ]] &&
+   [[ ! -e "$TEST_HOME/.claude/commands/dev-workflow:audit.md" ]] &&
    [[ ! -e "$TEST_HOME/.cursor" ]] &&
    [[ ! -e "$TEST_HOME/.codex" ]] &&
    [[ ! -e "$TEST_HOME/agy.calls" ]]; then
@@ -48,6 +49,24 @@ else
   bad "--claude installs Claude only"
 fi
 
+new_home
+mkdir -p "$TEST_HOME/.claude/commands"
+touch "$TEST_HOME/.claude/commands/dev-workflow:audit.md" "$TEST_HOME/.claude/commands/keep-me.md"
+if run_install --claude &&
+   [[ ! -e "$TEST_HOME/.claude/commands/dev-workflow:audit.md" ]] &&
+   [[ -f "$TEST_HOME/.claude/commands/keep-me.md" ]] &&
+   grep -q "skills/start/SKILL.md" "$TEST_HOME/.claude/commands/dev-workflow.md"; then
+  ok "Claude install drops stale per-stage commands (plugin skills own /dev-workflow:<stage>)"
+else
+  bad "Claude install drops stale per-stage commands (plugin skills own /dev-workflow:<stage>)"
+fi
+
+if [[ ! -e "$ROOT/commands" ]]; then
+  ok "plugin ships no commands/ dir (no dev-workflow:dev-workflow:* duplicates)"
+else
+  bad "plugin ships no commands/ dir (no dev-workflow:dev-workflow:* duplicates)"
+fi
+
 if [[ "$(grep -rl '^disable-model-invocation: false$' "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" -eq 19 ]]; then
   ok "all source skills permit model invocation"
 else
@@ -59,6 +78,7 @@ if run_install --host cursor &&
    [[ -L "$TEST_HOME/.cursor/skills/dev-workflow-audit" ]] &&
    [[ "$(find "$TEST_HOME/.cursor/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 19 ]] &&
    [[ -f "$TEST_HOME/.cursor/commands/dev-workflow:audit.md" ]] &&
+   grep -q "skills/audit/SKILL.md" "$TEST_HOME/.cursor/commands/dev-workflow:audit.md" &&
    [[ ! -e "$TEST_HOME/.claude" ]] &&
    cmp -s "$ROOT/skills/audit/SKILL.md" "$TEST_HOME/.cursor/skills/dev-workflow-audit/SKILL.md"; then
   ok "Cursor receives full live stage skills"

@@ -50,7 +50,7 @@ It does not modify product source. Depending on the host, it creates or refreshe
 
 | Host | Paths |
 |---|---|
-| Claude Code | `~/.claude/commands/dev-workflow*.md`, `~/.claude/plugins/dev-workflow`, `~/.claude/skills/dev-workflow-plugin` |
+| Claude Code | `~/.claude/commands/dev-workflow.md` (bare entry alias; stages come from plugin skills), `~/.claude/agents/dev-workflow-harness2.md`, `~/.claude/plugins/dev-workflow`, `~/.claude/skills/dev-workflow-plugin` |
 | Cursor | `~/.cursor/commands/dev-workflow*.md`, all `~/.cursor/skills/dev-workflow-*` stage links |
 | Codex | all `~/.codex/skills/dev-workflow-*` stage links, `~/.codex/plugins/dev-workflow` |
 | Codex marketplace | Creates `~/.agents/plugins/marketplace.json` only when that file does not already exist |
