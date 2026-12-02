@@ -14,12 +14,8 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md` and dispatch exclusively from `references/stage-contract.md`.
 
-Same pipeline, gates, and evidence bar as calling every `/dev-workflow:<stage>` by hand in order —
-this stage only reduces **how often the user is interrupted**. Nothing here weakens G0–G9/AUDIT;
-each dispatched stage owns its real PASS/FAIL. Call a named stage directly only for manual control.
-
-**Load references per step, not up front** — each step names what it reads; don't pre-read later
-steps' files.
+Same pipeline, gates, and evidence as running every stage by hand — only **user interruptions**
+drop; each stage owns its real PASS/FAIL. **Load references per step** ("Reads:"), never up front.
 
 ## Step 0 — preflight and routing
 
@@ -31,8 +27,8 @@ Reads: `references/project-root.md`, `references/locale.md`, `references/task-is
   only when there is zero clue).
 - No Ticket ID → `task-isolation.md` "No Ticket ID given": proceed; derive `adhoc-<slug>` only when a
   stage must persist something.
-- Print `project=<slug> home=<path> ticket=<id-or-adhoc-slug-or-empty> worklog=<path-or-none> locale=<code>`.
-- Run `bin/check-workspace.sh` once; FAIL → fix layout before gates.
+- Print `project=<slug> home=<path> ticket=<id-or-adhoc-slug-or-empty> worklog=<path-or-none> locale=<code>`;
+  run `bin/check-workspace.sh` once (FAIL → fix layout before gates).
 - The worklog is **only** `worklogs/<Ticket_ID>/` — never mix tickets. Create it with
   `bin/worklog-init.sh <Ticket_ID> [--project <slug>] [--type ...] [--risk ...]`, not by hand.
 - **Epic check:** apply `epic-signal.md` during step 1's investigation, before the question list
@@ -72,8 +68,7 @@ Type=Refactor → check `risk.md` "Trivial" first:
   hành vi (Risk=P2 candidate) — chạy :build <Ticket> luôn (tự phân tích, bỏ qua spec/clarify)? Nói
   'full pipeline' nếu bạn muốn qua đủ từng gate."`
 
-Never offer either path when the ticket touches money/authz/PII/legacy or changes user-visible
-behavior/API contract — dispatch the full flow.
+Never offer either for money/authz/PII/legacy or user-visible/API changes — run the full flow.
 
 ## Step 2 — the one stop (skipped only by the fast-path)
 
@@ -87,9 +82,8 @@ The user replies once in free text; match/echo/re-ask exactly as `skills/clarify
 once, in plain language". For **P1/P2**, say they may add agreement + name (`"1a, 2b — ok <tên>"`) to
 authorize G3 in the same reply.
 
-**This is the only planning-phase stop for P1/P2.** Re-open discussion mid-build only for what
-step 1 could not have found (a contradicted confirmed claim, scope discovered in code) — `:build`
-already routes upstream instead of guessing then.
+**The only planning-phase stop for P1/P2.** Re-open mid-build only for what step 1 could not have
+found (contradicted claim, scope found in code) — `:build` routes upstream then.
 
 ## Step 3 — confirm
 
@@ -109,8 +103,7 @@ typing of the next command is removed.
   its thresholds. `solo-inline` → sequential TDD into `05-impl-log.md` + one isolated `:review`.
   `parallel-workers` → `bin/mini-task.sh init` (`shared-context.md`), `dag-check`, disjoint Waves,
   per-task `--stage mini-review` + `verify`, then `merge`.
-- **Phase checkpoints:** after G3 and after G6 keep only `INDEX.md`, `shared-context.md`, `04-plan.md`
-  in focus; rely on disk artifacts, not prose history.
+- **Phase checkpoints:** after G3/G6 keep only `INDEX.md`, `shared-context.md`, `04-plan.md` in focus.
 - **Isolate `:review`:** with subagent support, run it in a fresh context given only `02-spec.md`,
   `03-clarify-report.md`, `04-plan.md`, `05-impl-log.md`, `02b-security.md` (P0) and `git diff` —
   never `:build`'s reasoning — on `T3-PRO` for P0/P1, `T2-STD` for P2.
@@ -121,10 +114,9 @@ typing of the next command is removed.
   P0/P1 → stop for the human. Mid-ticket, update only project `domain-knowledge/` — never plugin
   gates or `skills/`.
 
-Print each stage's verdict/evidence as it completes, grouped by "Phase grouping". You enforce this
-order by following it; `check-gates.sh` only verifies artifacts. Dispatching `:build` here always
-goes through `:plan` (and `:plan` through `:spec`/`:clarify`) — except the Trivial and Refactor
-routes above.
+Print each verdict as it completes, grouped by "Phase grouping". You enforce the order;
+`check-gates.sh` checks artifacts. `:build` always goes through `:plan` (and `:spec`/`:clarify`) —
+except the Trivial and Refactor routes.
 
 Stop immediately on: a P0/P1 finding still OPEN after 2 `:fix` passes or needing a scope/business
 decision; `:build`/`:plan` hitting a clarify claim flagged OPEN that step 1 missed; any gate FAIL
@@ -142,9 +134,7 @@ that isn't P2-soft.
 
 ## Forbid
 
-- Skipping step 1's investigation to reach step 2 faster.
-- Treating fewer stops as license to lower any gate's evidence bar — `check-gates.sh` stays the
-  source of truth.
-- Auto-composing a `CONFIRM G3:` line the user never agreed to.
-- Running a P0 at P1/P2 speed — P0 keeps dual CONFIRM, no G3/G8 WAIVE, CI-native evidence.
-- Absorbing an owning stage's responsibility or continuing past a human/failed gate.
+Skipping step 1's investigation; lowering any gate's evidence bar for fewer stops
+(`check-gates.sh` stays the truth); auto-composing a `CONFIRM G3:` the user never gave; running P0
+at P1/P2 speed (P0 keeps dual CONFIRM, no G3/G8 WAIVE, CI-native evidence); absorbing an owning
+stage's job or continuing past a human/failed gate.

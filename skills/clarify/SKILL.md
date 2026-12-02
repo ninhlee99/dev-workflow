@@ -10,15 +10,9 @@ disable-model-invocation: false
 
 # /dev-workflow:clarify
 
-Apply `references/skill-quality.md` and the type dispatch in `references/stage-contract.md`.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
-
-No Ticket ID given → follow `references/task-isolation.md` "No Ticket ID given": proceed with
-this stage normally; only derive an `adhoc-<slug>` worklog name once a decision actually needs
-persisting, not before.
-
-Compare spec to running behavior and force decisions.
+Apply `references/skill-quality.md`, the type dispatch in `references/stage-contract.md`, and
+`references/locale.md`. No Ticket ID → `references/task-isolation.md` "No Ticket ID given" (derive
+`adhoc-<slug>` only once a decision must persist). Compare spec to running behavior; force decisions.
 
 **Read `Type:` from INDEX.md (or `01-intent.md`) before investigating anything.** Each Type has its
 own strategy in `references/ba-integrity.md` — route→controller→service tracing is the **Bug**
@@ -60,9 +54,8 @@ consumer) on every non-MATCH claim so the first question is already the sharp on
 5. Re-ask only the unmatched/ambiguous **remainder**, renumbered, same format, until every
    non-MATCH claim has a decision or explicit WAIVE.
 
-The per-claim MATCH/NO/UNCLEAR bar is unchanged; only how answers are collected differs. The echo
-keeps `Source: user-message` honest. A genuinely hard claim may fall back to the `grilling` skill's
-one-at-a-time walk — the exception, not the default.
+The echo keeps `Source: user-message` honest. A genuinely hard claim may fall back to the
+`grilling` skill's one-at-a-time walk — the exception, not the default.
 
 ## Gates
 
