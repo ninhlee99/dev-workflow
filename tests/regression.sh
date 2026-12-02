@@ -1357,8 +1357,17 @@ rm -rf "$MT_FIX"
   chk 'git commit -am "fix all"' 1 && chk 'git -C /tmp commit --all' 1 &&
     chk 'echo "git commit -a" && git commit -m y' 0 && chk 'ls -la && git commit' 0 &&
     chk 'git commit -m "-a"' 0 && chk 'git commit -ma' 0
-) && ok "hook-guard reads -a/--all only from the parsed git commit segment" \
-  || bad "hook-guard reads -a/--all only from the parsed git commit segment"
+  chained="$(_extract_git_info 'git commit -m x && git push origin main')"
+  [[ "$(printf '%s' "$chained" | awk -F'\t' '{print $1":"$4}')" == "1:1" ]]
+) && ok "hook-guard reads -a/--all and tracks both commit+push in chained commands" \
+  || bad "hook-guard reads -a/--all and tracks both commit+push in chained commands"
+
+assert_failure_output "clean-worklog rejects '..' path traversal" 'invalid Ticket_ID' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/clean-worklog.sh" ".." --project myproj --force --purge
+assert_failure_output "clean-worklog rejects '../domain-knowledge' path traversal" 'invalid Ticket_ID' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/clean-worklog.sh" "../domain-knowledge" --project myproj --force --purge
+assert_failure_output "experience-log budget fails an over-budget agent" 'FAIL budget: agents/' \
+  env DEV_WORKFLOW_MAX_AGENT_LINES=5 "$ROOT/bin/experience-log.sh" budget
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

@@ -83,7 +83,8 @@ case "$TARGET_HOST" in
   *) echo "ERROR: unsupported host '$TARGET_HOST'" >&2; usage >&2; exit 2 ;;
 esac
 
-echo "==> Plugin: $PLUGIN_DIR (v0.4.0)"
+PKG_VER="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PLUGIN_DIR/plugin.json" 2>/dev/null | head -1)"
+echo "==> Plugin: $PLUGIN_DIR (v${PKG_VER:-unknown})"
 echo "==> Target: $TARGET_HOST"
 
 if [[ "$TARGET_HOST" == "antigravity" || "$TARGET_HOST" == "all" ]]; then

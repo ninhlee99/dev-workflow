@@ -39,6 +39,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$TICKET" ]] || usage
+if [[ "$TICKET" == "." || "$TICKET" == ".." || "$TICKET" == */* || "$TICKET" == *..* ]]; then
+  echo "ERROR: invalid Ticket_ID '$TICKET'" >&2
+  exit 2
+fi
 
 WORKLOG=""
 if resolve_worklog_vars "$TICKET" "$SLUG_HINT"; then
@@ -67,15 +71,13 @@ case "$WORKLOG" in
     ;;
 esac
 
-# Only clean under .../worklogs/<Ticket>
-case "$WORKLOG" in
-  */worklogs/"$TICKET"|*/worklogs/"$TICKET"/)
-    ;;
-  *)
-    echo "ERROR: path not a ticket worklog: $WORKLOG" >&2
-    exit 1
-    ;;
-esac
+WORKLOG_REAL="$(cd "$WORKLOG" && pwd -P)"
+WORKLOGS_ROOT_REAL="$(cd "${HOME_P}/worklogs" && pwd -P)"
+if [[ "$WORKLOG_REAL" != "${WORKLOGS_ROOT_REAL}/${TICKET}" ]]; then
+  echo "ERROR: resolved path escapes worklogs/: $WORKLOG_REAL" >&2
+  exit 1
+fi
+WORKLOG="$WORKLOG_REAL"
 
 if [[ $FORCE -eq 0 ]]; then
   if ! DEV_WORKFLOW_TELEMETRY=0 "$SCRIPT_DIR/check-gates.sh" "$TICKET" --project "$SLUG" --min G9 >/dev/null 2>&1; then

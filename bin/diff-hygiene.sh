@@ -70,7 +70,7 @@ _scan_diff() {
   local hits
   hits="$(printf '%s\n' "$txt" | awk -v allow_con="$ALLOW_CONSOLE" -v strict="$STRICT" -v self_repo="$SELF_REPO" -v secret_ere="$DW_SECRET_ERE" '
     # The plugin checker sources and suites quote the patterns they hunt for.
-    function self_file(f) { return self_repo == 1 && f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|tests\/(regression|install|uninstall|update)\.sh)$/ }
+    function self_file(f) { return self_repo == 1 && f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|bin\/lib\/secrets\.sh|tests\/[^\/]+\.sh|fixtures\/.*)$/ }
     function is_assert(l) { return l ~ /(expect\(|assert|should[. ]|\.to(Be|Equal|Have|Match|Throw)|must_|refute)/ }
     function is_test(f) { return f ~ /(^|\/)(tests?|spec|__tests__)\/|[._-](test|spec)\.[A-Za-z]+$|_test\.(go|py|rb)$|(^|\/)test_[^\/]*\.py$/ }
     /^--- a\// { old = substr($0, 7); next }

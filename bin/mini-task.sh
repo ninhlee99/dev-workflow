@@ -209,8 +209,16 @@ _write_shared_context() {
   local dest="$1" label="$2"
   [[ -f "$dest" ]] && return 0
   if [[ -f "$PLUGIN_DIR/templates/shared-context.md" ]]; then
-    DW_TICKET_ID="$label" awk '{ gsub(/\[Ticket_ID\]/, ENVIRON["DW_TICKET_ID"]); print }' \
-      "$PLUGIN_DIR/templates/shared-context.md" >"$dest"
+    DW_TICKET_ID="$label" awk '
+      {
+        s = $0; out = ""; val = ENVIRON["DW_TICKET_ID"]
+        while ((idx = index(s, "[Ticket_ID]")) > 0) {
+          out = out substr(s, 1, idx - 1) val
+          s = substr(s, idx + 11)
+        }
+        print out s
+      }
+    ' "$PLUGIN_DIR/templates/shared-context.md" >"$dest"
   else
     cat >"$dest" <<EOF
 # Shared Context Pack: $label
@@ -514,6 +522,7 @@ cmd_merge() {
   fi
 
   local f tid ac inv tmatrix seccheck files test_path green_cmd green_res negctl red_cmd red_res why_red disc rev_agent rev_tier rev_findings rev_verdict slice_block cov_row merged=0
+  local all_slices="" all_cov="" stale_tids=""
   shopt -s nullglob
   for f in "$mt_dir"/*.md; do
     tid="$(_field_val "$f" "Task ID")"
@@ -536,16 +545,7 @@ cmd_merge() {
     rev_verdict="$(_field_val "$f" "Review verdict")"
     disc="$(_field_val "$f" "Shared discovery")"
 
-    if grep -qF "### Slice $tid " "$impl"; then
-      # Re-merge (e.g. after a fix pass): drop the stale slice block and its coverage row.
-      DW_TID="$tid" awk '
-        index($0, "### Slice " ENVIRON["DW_TID"] " ") == 1 { skip = 1; next }
-        skip && (/^#{2,3}[[:space:]]/) { skip = 0 }
-        skip { next }
-        /^\|/ && index($0, "(" ENVIRON["DW_TID"] ") |") { next }
-        { print }
-      ' "$impl" >"$impl.tmp" && mv "$impl.tmp" "$impl"
-    fi
+    stale_tids="${stale_tids}${tid}"$'\n'
     slice_block="$(cat <<EOF
 
 ### Slice $tid — ($ac)
@@ -562,36 +562,9 @@ cmd_merge() {
 - **Peer review:** $rev_agent ($rev_tier) — $rev_verdict (findings: $rev_findings)
 EOF
 )"
-    if grep -q '^## Slice log' "$impl"; then
-      DW_SLICE="$slice_block" awk '
-        /^## Slice log/ { in_sl = 1; print; next }
-        in_sl && /^### Slice \[n\]/ { skip_tpl = 1; next }
-        skip_tpl && /^- / { next }
-        skip_tpl && /^[[:space:]]*$/ { next }
-        skip_tpl { skip_tpl = 0 }
-        in_sl && /^## / && !added { print ENVIRON["DW_SLICE"]; print ""; added = 1; in_sl = 0 }
-        { print }
-        END { if (in_sl && !added) print ENVIRON["DW_SLICE"] }
-      ' "$impl" >"$impl.tmp" && mv "$impl.tmp" "$impl"
-    elif grep -q '^## Coverage map' "$impl"; then
-      DW_SLICE="$slice_block" awk '
-        /^## Coverage map/ && !added { print "## Slice log"; print ENVIRON["DW_SLICE"]; print ""; added = 1 }
-        { print }
-      ' "$impl" >"$impl.tmp" && mv "$impl.tmp" "$impl"
-    else
-      printf '%s\n' "$slice_block" >>"$impl"
-    fi
-
+    all_slices="${all_slices}${slice_block}"$'\n'
     cov_row="| $(_md_cell "$ac") ($(_md_cell "$tid")) | \`$(_md_cell "$test_path")\` | \`$(_md_cell "$green_cmd")\` | ☑ PASS |"
-    if grep -q '^## Coverage map' "$impl"; then
-      DW_COV_ROW="$cov_row" awk '
-        /^## Coverage map/ { in_cov = 1; print; next }
-        in_cov && /^## / && !added { print ENVIRON["DW_COV_ROW"]; print ""; added = 1; in_cov = 0 }
-        in_cov && /^\| AC-01 \|[[:space:]]*\|/ { next }
-        { print }
-        END { if (in_cov && !added) print ENVIRON["DW_COV_ROW"] }
-      ' "$impl" >"$impl.tmp" && mv "$impl.tmp" "$impl"
-    fi
+    all_cov="${all_cov}${cov_row}"$'\n'
     merged=$((merged + 1))
 
     if ! _placeholder "$disc" && ! printf '%s' "$disc" | grep -qiE '^(none|n/a)$'; then
@@ -611,12 +584,70 @@ EOF
             printf -- '- [%s] %s\n' "$tid" "$disc" >>"$ctx"
           fi
         else
-          echo "WARN: shared-context.md reached 120-line budget; skipped appending discovery from $tid" >&2
+          local bb="$wdir/shared-blackboard.md"
+          [[ -f "$bb" ]] || printf '# Shared Blackboard (overflow): %s\n\n' "$ticket" >"$bb"
+          if ! grep -qF -- "- [$tid] $disc" "$bb"; then
+            printf -- '- [%s] %s\n' "$tid" "$disc" >>"$bb"
+          fi
         fi
       fi
     fi
   done
   shopt -u nullglob
+
+  if [[ "$merged" -gt 0 ]]; then
+    local has_sl=0 has_cov=0
+    grep -q '^## Slice log' "$impl" && has_sl=1
+    grep -q '^## Coverage map' "$impl" && has_cov=1
+    DW_TIDS="$stale_tids" DW_SLICES="${all_slices%$'\n'}" DW_COVS="${all_cov%$'\n'}" \
+      DW_HAS_SL="$has_sl" DW_HAS_COV="$has_cov" awk '
+      BEGIN {
+        n = split(ENVIRON["DW_TIDS"], arr, "\n")
+        for (i = 1; i <= n; i++) if (arr[i] != "") tids[arr[i]] = 1
+        in_sl = 0; in_cov = 0; skip = 0; skip_tpl = 0; added_sl = 0; added_cov = 0
+      }
+      /^### Slice / {
+        # Check if this slice belongs to any re-merged Task ID
+        rest = substr($0, 11)
+        sp = index(rest, " ")
+        tid = (sp > 0 ? substr(rest, 1, sp - 1) : rest)
+        if (tid in tids) { skip = 1; next }
+      }
+      skip && /^#{2,3}[[:space:]]/ { skip = 0 }
+      skip { next }
+      /^\|/ {
+        drop_row = 0
+        for (t in tids) if (index($0, "(" t ") |") > 0) { drop_row = 1; break }
+        if (drop_row) next
+      }
+      /^## Slice log/ { in_sl = 1; print; next }
+      in_sl && /^### Slice \[n\]/ { skip_tpl = 1; next }
+      skip_tpl && /^- / { next }
+      skip_tpl && /^[[:space:]]*$/ { next }
+      skip_tpl { skip_tpl = 0 }
+      in_sl && /^## / && !added_sl {
+        print ENVIRON["DW_SLICES"]; print ""; added_sl = 1; in_sl = 0
+      }
+      /^## Coverage map/ {
+        if (ENVIRON["DW_HAS_SL"] == "0" && !added_sl) {
+          print "## Slice log"; print ENVIRON["DW_SLICES"]; print ""; added_sl = 1
+        }
+        in_cov = 1; print; next
+      }
+      in_cov && /^## / && !added_cov {
+        print ENVIRON["DW_COVS"]; print ""; added_cov = 1; in_cov = 0
+      }
+      in_cov && /^\| AC-01 \|[[:space:]]*\|/ { next }
+      { print }
+      END {
+        if (in_sl && !added_sl) { print ENVIRON["DW_SLICES"]; added_sl = 1 }
+        if (!added_sl && ENVIRON["DW_HAS_SL"] == "0" && ENVIRON["DW_HAS_COV"] == "0") {
+          print ENVIRON["DW_SLICES"]
+        }
+        if (in_cov && !added_cov) { print ENVIRON["DW_COVS"] }
+      }
+    ' "$impl" >"$impl.tmp" && mv "$impl.tmp" "$impl"
+  fi
 
   printf 'MERGED: %d mini-task packet(s) into %s\n' "$merged" "$impl"
 }

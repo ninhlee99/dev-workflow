@@ -70,7 +70,7 @@ _extract_git_info() {
       }
       if (seg != "") { sc++; segs[sc] = seg }
     }
-    BEGIN { best = ""; best_c = ""; best_all = 0 }
+    BEGIN { has_commit = 0; commit_c = ""; commit_all = 0; has_push = 0; push_c = "" }
     {
       sc = 0
       split_segs($0)
@@ -124,22 +124,22 @@ _extract_git_info() {
             k += 2; continue
           }
           if (t ~ /^-/) { k++; continue }
-          if (t == "push") { best = "push"; best_c = cdir; break }
-          if (t == "commit" && best != "push") {
-            best = "commit"; best_c = cdir
+          if (t == "push") { has_push = 1; push_c = cdir; break }
+          if (t == "commit") {
+            has_commit = 1; commit_c = cdir
             # -a/--all only counts as a flag of this commit segment; option values
             # (-m "fix all", -F file, --author x) are skipped, `--` ends options.
             for (q = k + 1; q <= tc; q++) {
               a = tok[q]
               if (a == "--") break
               if (a == "-m" || a == "-F" || a == "-C" || a == "-c" || a == "-t" || a == "--message" || a == "--file" || a == "--author" || a == "--date" || a == "--template" || a == "--fixup" || a == "--squash" || a == "--reuse-message" || a == "--reedit-message") { q++; continue }
-              if (a == "--all") { best_all = 1; continue }
+              if (a == "--all") { commit_all = 1; continue }
               if (a ~ /^-[A-Za-z]+$/) {
                 # Short cluster: flags up to the first value-taking letter (-am msg is -a).
                 cl = substr(a, 2)
                 for (r = 1; r <= length(cl); r++) {
                   ch = substr(cl, r, 1)
-                  if (ch == "a") best_all = 1
+                  if (ch == "a") commit_all = 1
                   if (ch ~ /[mFCct]/) break
                 }
               }
@@ -148,110 +148,119 @@ _extract_git_info() {
           break
         }
       }
-      if (best != "") print best "\t" best_c "\t" (best == "commit" ? best_all : 0)
+      if (has_commit || has_push) print has_commit "\t" commit_c "\t" commit_all "\t" has_push "\t" push_c
     }
   '
 }
 
 info="$(_extract_git_info "$cmd" || true)"
-# Fields are tab-separated and git_cdir may be empty: split by hand, since
-# `read` with IFS=$'\t' would collapse the empty field.
-action="${info%%$'\t'*}"
-rest="${info#*$'\t'}"
-git_cdir="${rest%%$'\t'*}"
-commit_all="${rest##*$'\t'}"
+[[ -n "$info" ]] || allow_out
+# Fields are tab-separated and cdir fields may be empty: split by hand, since
+# `read` with IFS=$'\t' would collapse empty fields.
+has_commit="${info%%$'\t'*}"; rest="${info#*$'\t'}"
+commit_c="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
+commit_all="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
+has_push="${rest%%$'\t'*}"
+push_c="${rest#*$'\t'}"
+[[ "$has_commit" == "1" ]] || has_commit=0
 [[ "$commit_all" == "1" ]] || commit_all=0
-[[ -n "$action" ]] || allow_out
+[[ "$has_push" == "1" ]] || has_push=0
+[[ "$has_commit" -eq 1 || "$has_push" -eq 1 ]] || allow_out
 
 if [[ -n "$cwd" && -d "$cwd" ]]; then
   cd "$cwd"
 fi
-if [[ -n "$git_cdir" && -d "$git_cdir" ]]; then
-  cd "$git_cdir"
-fi
+base_pwd="$PWD"
 
 export DEV_WORKFLOW_PLUGIN="$PLUGIN_DIR"
 export DEV_WORKFLOW_TELEMETRY=0
-if ! resolve_ticket_worklog_from_cwd; then
-  allow_out
-fi
-ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
-worklog="$DEV_WORKFLOW_WORKLOG_DIR"
-[[ -d "$worklog" ]] || allow_out
 
-# Secret scan runs for every lane (Trivial included). `commit -a/--all` also
-# commits tracked unstaged edits, so scan those too.
-# commit_all comes from the parsed `git commit` segment, so `echo "git commit -a"`
-# or `ls -la && git commit` do not count as -a.
-if [[ "$action" == "commit" ]]; then
-  staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
-  if [[ "$commit_all" == "1" ]]; then
-    staged_diff="$staged_diff
+_is_trivial_p2() {
+  local wl="$1"
+  [[ -f "$wl/INDEX.md" ]] && \
+    grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$wl/INDEX.md" 2>/dev/null && \
+    dw_index_is_trivial "$wl/INDEX.md"
+}
+
+if [[ "$has_commit" -eq 1 ]]; then
+  cd "$base_pwd"
+  if [[ -n "$commit_c" && -d "$commit_c" ]]; then
+    cd "$commit_c"
+  fi
+  if resolve_ticket_worklog_from_cwd && [[ -d "$DEV_WORKFLOW_WORKLOG_DIR" ]]; then
+    ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
+    worklog="$DEV_WORKFLOW_WORKLOG_DIR"
+
+    # Secret scan runs for every lane (Trivial included). `commit -a/--all` also
+    # commits tracked unstaged edits, so scan those too.
+    staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
+    if [[ "$commit_all" == "1" ]]; then
+      staged_diff="$staged_diff
 $(git diff -U0 2>/dev/null || true)"
-  fi
-  # Same carve-out as diff-hygiene.sh: in this plugin's own repo, the checker
-  # sources, suites and fixtures quote the secret patterns on purpose.
-  repo_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-  if [[ -n "$repo_top" && "$(cd "$repo_top" && pwd -P)" == "$(cd "$PLUGIN_DIR" && pwd -P)" ]]; then
-    staged_diff="$(printf '%s\n' "$staged_diff" | awk '
-      /^\+\+\+ / { skip = ($0 ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|bin\/lib\/secrets\.sh|tests\/[^\/]+\.sh|fixtures\/.*)$/) }
-      !skip { print }
-    ')"
-  fi
-  if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE "^\+.*($DW_SECRET_ERE)"; then
-    ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
-  fi
-fi
+    fi
+    # Same carve-out as diff-hygiene.sh: in this plugin's own repo, the checker
+    # sources, suites and fixtures quote the secret patterns on purpose.
+    repo_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$repo_top" && "$(cd "$repo_top" && pwd -P)" == "$(cd "$PLUGIN_DIR" && pwd -P)" ]]; then
+      staged_diff="$(printf '%s\n' "$staged_diff" | awk '
+        /^\+\+\+ / { skip = ($0 ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|bin\/lib\/secrets\.sh|tests\/[^\/]+\.sh|fixtures\/.*)$/) }
+        !skip { print }
+      ')"
+    fi
+    if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE "^\+.*($DW_SECRET_ERE)"; then
+      ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
+    fi
 
-# Skip only genuine Trivial P2 worklogs (canonical line, see lib/trivial.sh)
-if [[ -f "$worklog/INDEX.md" ]] && \
-   grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$worklog/INDEX.md" 2>/dev/null && \
-   dw_index_is_trivial "$worklog/INDEX.md"; then
-  allow_out
-fi
-
-if [[ "$action" == "commit" ]]; then
-  if [[ -f "$worklog/06-review-qa.md" ]]; then
-    open_p0p1="$(awk -F'|' '
-      /^##.*Code review findings/ { in_f=1; next }
-      /^##[[:space:]]/ && in_f { in_f=0 }
-      in_f && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
-        for (i=1; i<=NF; i++) {
-          h=$i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl=tolower(h)
-          if (hl ~ /^sev(erity)?$/) sc=i
-          if (hl ~ /^(status|state)$/) st=i
-        }
-        next
-      }
-      in_f && sc && st && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
-        sev=$sc; stat=$st
-        gsub(/`/, "", sev); gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
-        gsub(/`/, "", stat); gsub(/^[[:space:]]+|[[:space:]]+$/, "", stat)
-        if ((tolower(sev)=="p0" || tolower(sev)=="p1") && tolower(stat) !~ /^(fixed|skipped|deferred)$/) c++
-      }
-      END { print c+0 }
-    ' "$worklog/06-review-qa.md" 2>/dev/null || echo 0)"
-    if [[ "${open_p0p1:-0}" -gt 0 ]]; then
-      reason="dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
-      ask_out "$reason"
+    if ! _is_trivial_p2 "$worklog"; then
+      if [[ -f "$worklog/06-review-qa.md" ]]; then
+        open_p0p1="$(awk -F'|' '
+          /^##.*Code review findings/ { in_f=1; next }
+          /^##[[:space:]]/ && in_f { in_f=0 }
+          in_f && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+            for (i=1; i<=NF; i++) {
+              h=$i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl=tolower(h)
+              if (hl ~ /^sev(erity)?$/) sc=i
+              if (hl ~ /^(status|state)$/) st=i
+            }
+            next
+          }
+          in_f && sc && st && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+            sev=$sc; stat=$st
+            gsub(/`/, "", sev); gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
+            gsub(/`/, "", stat); gsub(/^[[:space:]]+|[[:space:]]+$/, "", stat)
+            if ((tolower(sev)=="p0" || tolower(sev)=="p1") && tolower(stat) !~ /^(fixed|skipped|deferred)$/) c++
+          }
+          END { print c+0 }
+        ' "$worklog/06-review-qa.md" 2>/dev/null || echo 0)"
+        if [[ "${open_p0p1:-0}" -gt 0 ]]; then
+          ask_out "dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
+        fi
+      fi
+      if [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$worklog/INDEX.md" 2>/dev/null && \
+         ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null && \
+         ! grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null; then
+        staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
+        if [[ -n "$staged_code" ]]; then
+          ask_out "dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
+        fi
+      fi
     fi
   fi
-  if [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$worklog/INDEX.md" 2>/dev/null && \
-     ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null && \
-     ! grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null; then
-    staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
-    if [[ -n "$staged_code" ]]; then
-      reason="dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
-      ask_out "$reason"
-    fi
-  fi
-  allow_out
 fi
 
-if [[ "$action" == "push" ]]; then
-  if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
-    reason="dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
-    ask_out "$reason"
+if [[ "$has_push" -eq 1 ]]; then
+  cd "$base_pwd"
+  if [[ -n "$push_c" && -d "$push_c" ]]; then
+    cd "$push_c"
+  fi
+  if resolve_ticket_worklog_from_cwd && [[ -d "$DEV_WORKFLOW_WORKLOG_DIR" ]]; then
+    ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
+    worklog="$DEV_WORKFLOW_WORKLOG_DIR"
+    if ! _is_trivial_p2 "$worklog"; then
+      if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
+        ask_out "dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
+      fi
+    fi
   fi
 fi
 

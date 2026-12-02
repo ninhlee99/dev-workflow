@@ -1738,8 +1738,11 @@ _record_gate_telemetry() {
   [[ "$WORKLOG" == *"/fixtures/"* ]] && return 0
   [[ -x "$PLUGIN_DIR/bin/experience-log.sh" ]] || return 0
   local first_fail="${FAILS[0]}"
-  local pat="${first_fail%%:*}"
-  pat="$(printf '%s' "$pat" | tr ' ' '-' | tr '[:upper:]' '[:lower:]')"
+  local gate_tok="${first_fail%% *}"
+  gate_tok="$(printf '%s' "$gate_tok" | tr -cd 'A-Za-z0-9_-' | tr '[:upper:]' '[:lower:]')"
+  local pat_rest="${first_fail#* }"
+  pat_rest="$(printf '%s' "$pat_rest" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-36)"
+  local pat="${gate_tok:-gate}${pat_rest:+-$pat_rest}"
   local exp_dir="${DEV_WORKFLOW_EXPERIENCE_DIR:-${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-$HOME/.workspaces}/.experience}"
   DEV_WORKFLOW_EXPERIENCE_DIR="$exp_dir" "$PLUGIN_DIR/bin/experience-log.sh" record \
     --kind "gate_fail" \

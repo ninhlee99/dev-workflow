@@ -174,6 +174,7 @@ cmd_budget() {
   done
 
   local max_rules="${DEV_WORKFLOW_MAX_RULES_LINES:-30}"
+  local max_agent="${DEV_WORKFLOW_MAX_AGENT_LINES:-40}"
   local max_start="${DEV_WORKFLOW_MAX_START_LINES:-250}"
   local max_skill="${DEV_WORKFLOW_MAX_SKILL_LINES:-180}"
   local root="${DEV_WORKFLOW_PLUGIN_TARGET:-$PLUGIN_DIR}"
@@ -192,6 +193,13 @@ cmd_budget() {
 
   local sf name lim lines
   shopt -s nullglob
+  for sf in "$root"/agents/*.md; do
+    lines="$(wc -l < "$sf" | tr -d ' ')"
+    if [[ "$lines" -gt "$max_agent" ]]; then
+      echo "FAIL budget: agents/$(basename "$sf") has $lines lines (> $max_agent)"
+      fails=$((fails + 1))
+    fi
+  done
   for sf in "$root"/skills/*/SKILL.md; do
     name="$(basename "$(dirname "$sf")")"
     lim="$max_skill"
