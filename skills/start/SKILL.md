@@ -126,7 +126,7 @@ that isn't P2-soft.
 - **P0:** `:ship` (G9) and `:audit` (AUDIT) stay separate manual stops; report check PASS and hand
   back `/dev-workflow:ship <Ticket>`.
 - **P1/P2:** after `:check` (G8) PASS, pre-fill `07-ship.md` (never push or merge), run
-  `check-gates.sh <Ticket> --min G9 --strict`, then `:audit` in a fresh isolated subagent (or record
+  `check-gates.sh <Ticket> --min G9 --strict`, then check `references/risk.md` "Small-P1 audit exception" (if eligible, offer the skip; otherwise run `:audit` in a fresh isolated subagent, or record
   the P2 optional skip) and present **one combined ship + audit summary**. One reply
   (`"ship <tên>"`) records `AUDIT CONFIRM:` and runs `--min AUDIT --strict` (P2 skipping AUDIT:
   `--min G9 --strict`).

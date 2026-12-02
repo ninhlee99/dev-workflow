@@ -21,8 +21,19 @@ _resolve_experience_file() {
     printf '%s/events.jsonl\n' "$DEV_WORKFLOW_EXPERIENCE_DIR"
     return
   fi
-  local root="${DEV_WORKFLOW_WORKSPACES_ROOT:-${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-$HOME/.workspaces}}"
-  printf '%s/.experience/events.jsonl\n' "$root"
+  if [[ -n "${DEV_WORKFLOW_WORKSPACES_ROOT:-}" ]]; then
+    printf '%s/.experience/events.jsonl\n' "$DEV_WORKFLOW_WORKSPACES_ROOT"
+    return
+  fi
+  if [[ -n "${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-}" ]]; then
+    printf '%s/.experience/events.jsonl\n' "$DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED"
+    return
+  fi
+  local r
+  while IFS= read -r r; do
+    [[ -n "$r" && -d "$r/.experience" ]] && { printf '%s/.experience/events.jsonl\n' "$r"; return; }
+  done < <(_dw_collect_workspace_roots 2>/dev/null || true)
+  printf '%s/.experience/events.jsonl\n' "$HOME/.workspaces"
 }
 
 cmd_record() {

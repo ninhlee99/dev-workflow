@@ -209,7 +209,7 @@ install_claude() {
     # Strip Antigravity-only frontmatter and translate tool names for Claude Code subagent format
     awk '
       /^subagent:|^mainAgent:/ { next }
-      /^tools:/ { print "tools: Read, Edit, Write, Bash"; next }
+      /^tools:/ { print "tools: Read, Edit, Write, Bash, Agent"; next }
       { print }
     ' "$PLUGIN_DIR/agents/harness2.md" >"$HOME/.claude/agents/dev-workflow-harness2.md"
   fi
