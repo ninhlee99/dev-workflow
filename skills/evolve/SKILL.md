@@ -30,13 +30,13 @@ Apply `references/skill-quality.md`, `references/harness2.md`, and `references/l
    - Same failure pattern across `>= 2` tickets or `>= 2` projects, OR deterministic checker/hook/skill defect -> **Universal plugin promotion** (targets `skills/`, `rules/`, `templates/`, `references/`, or `bin/`).
 
 3. **Propose (Isolated Meta-Agent when supported).**
-   - Invoke an isolated subagent (`research` or `self` with clean context) passing only:
+   - Invoke an isolated subagent (`self` or `harness2` with clean context) passing only:
      - `bin/experience-log.sh summary` output
      - `references/harness2.md` rules & budget limits
      - target files to inspect
    - Produce at most `1-3` surgical, falsifiable edits:
      - Root cause -> exact target file -> minimal diff -> why existing tests did not catch it.
-     - Keep `rules/AGENTS.md <= 30` lines, `skills/start/SKILL.md <= 250` lines, other `skills/*/SKILL.md <= 180` lines.
+     - Keep `rules/AGENTS.md <= 30`, `agents/*.md <= 40`, `references/*.md <= 250`, `skills/start/SKILL.md <= 250`, other `skills/*/SKILL.md <= 180` lines.
 
 4. **Probe (Deterministic Eval Gate).**
    - Before requesting human confirmation (or in an isolated test branch/dry-run if editing plugin), verify baseline with `bin/evolve-eval.sh`.

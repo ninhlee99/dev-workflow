@@ -36,7 +36,7 @@ Every finding needs `path:line` (or hunk) + concrete fix proposal.
    state it plainly in the review output (`"⚠ 04-plan.md is self-analyzed — no :spec/:clarify
    ever ran on this P1 ticket"`) and do not let the review read as routine just because the diff
    itself looks clean. For Risk=P2 note it but do not block on it alone.
-2. Collect change set (`git diff` base…HEAD or files listed in impl log). No diff → FAIL review; do not invent.
+2. Collect change set (`git diff` base — including uncommitted `:fix` working-tree changes — or files listed in impl log). No diff → FAIL review; do not invent.
 3. Hunt defect classes per `code-review.md`: **500**, **missing**, **injection**, **case** (downcase/upcase/normalize), **other** — including §6 production traps. Run `bin/diff-hygiene.sh --range <base>..HEAD` first; an unjustified skipped test, net removed assertion, or new type/lint suppression is a finding. Fill class rows even if `none`.
 
    If the diff touches code with a finding already `DEFERRED` on a **different** ticket's

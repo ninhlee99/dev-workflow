@@ -47,7 +47,12 @@ if grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$worklog/INDEX.md" 2>/de
   allow_stop
 fi
 
-if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G6 >/dev/null 2>&1; then
+gate_args=("$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G6)
+if grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^[:alnum:]]|$)' "$worklog/INDEX.md" 2>/dev/null && \
+   ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null; then
+  gate_args+=(--strict)
+fi
+if ! "$SCRIPT_DIR/check-gates.sh" "${gate_args[@]}" >/dev/null 2>&1; then
   msg="dev-workflow: Uncommitted code changes detected on $ticket while G6 is still FAIL. Run tests/static checks and update 05-impl-log.md before finishing."
   # Claude Code keeps the agent working only on decision "block" (stop_hook_active
   # above prevents a loop); Antigravity uses decision "continue".

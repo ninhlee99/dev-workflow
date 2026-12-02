@@ -12,8 +12,8 @@ one weak dimension cannot be hidden by averaging. Apply `references/skill-qualit
 | Ship / prod safety | ≥9 | deployment profile; migration-aware rollback; abort signal; rollout/rollback authority |
 | Programmatic enforce | ≥9 | `check-gates.sh` + regression tests + positive/negative fixtures + required CI check |
 | Measurable proof | ≥9 | `pilot-score.sh` success bar plus recorded warnings/escapes and representative risk mix |
-| Adoption / token discipline | ≥9 | stage contract, relevance budget, one-owner dispatch, P2 profile-based N/A |
-| Semantic coherence | ≥9 | C1–C8 present; two quotes + reason each; no UNCLEAR/INCOHERENT; human sign-off; AUDIT checker PASS |
+| Adoption / token discipline | ≥9 | stage contract, relevance budget, one-owner dispatch, P2 profile-based N/A, `mini-task.sh route`, `experience-log.sh budget --strict` |
+| Semantic coherence | ≥9 | C1–C8 present (or `N/A` with reason when untriggered); two quotes + reason each; no UNCLEAR/INCOHERENT; human sign-off (or Small-P1/P2 carve-out); AUDIT checker PASS |
 
 ## Org binding (required for score to hold)
 

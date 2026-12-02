@@ -16,7 +16,7 @@
           {
             "type": "command",
             "command": "./bin/hook-guard.sh",
-            "timeout": 10
+            "timeout": 25
           }
         ]
       }

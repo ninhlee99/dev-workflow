@@ -75,8 +75,8 @@ warn() { WARNS+=("$1"); }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --project) PROJECT_SLUG="${2:-}"; shift 2 ;;
-    --min) MIN_GATE="${2:-G8}"; shift 2 ;;
+    --project) [[ $# -ge 2 ]] || { echo "Missing value for --project" >&2; usage; exit 2; }; PROJECT_SLUG="$2"; shift 2 ;;
+    --min) [[ $# -ge 2 ]] || { echo "Missing value for --min" >&2; usage; exit 2; }; MIN_GATE="$2"; shift 2 ;;
     --strict) STRICT=1; shift ;;
     --verify-net) VERIFY_NET=1; shift ;;
     --json) JSON=1; shift ;;
@@ -95,6 +95,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$TICKET" ]] || { usage; exit 2; }
+[[ "$(gate_rank "$MIN_GATE")" -ne 99 ]] || { echo "Invalid --min gate: $MIN_GATE" >&2; usage; exit 2; }
 
 # --strict implies network verify when CI URLs are checked
 if [[ "$STRICT" -eq 1 ]]; then
@@ -239,7 +240,7 @@ if file_ok "$INDEX"; then
     if [[ "$line" =~ ^[[:space:]]*-[[:space:]]*(G[0-9][^|]*)\| ]]; then
       WAIVES+=("$line")
     fi
-  done < <(grep -E '^\s*-\s*G[0-9]' "$INDEX" 2>/dev/null || true)
+  done < <(grep -E '^[[:space:]]*-[[:space:]]*G[0-9]' "$INDEX" 2>/dev/null || true)
 fi
 
 waived() {
@@ -348,7 +349,13 @@ verify_junit_file() {
   if grep -qE '<testsuite|<testsuites' "$f" 2>/dev/null; then
     if ! grep -q '<testcase' "$f" 2>/dev/null && grep -qE 'tests="0"' "$f" 2>/dev/null; then
       maybe_fail G8 "CI-native: junit reports tests=\"0\" (no executed tests): $f"
+    elif grep -q '<skipped' "$f" 2>/dev/null && ! awk '/<testcase/{in_tc=1; has_skip=0} /<skipped/{has_skip=1} /<\/testcase>/{if(in_tc && !has_skip) exit 1; in_tc=0}' "$f" 2>/dev/null; then
+      : # at least one non-skipped testcase
+    elif grep -q '<skipped' "$f" 2>/dev/null; then
+      maybe_fail G8 "CI-native: junit reports all testcases skipped: $f"
     fi
+  elif grep -qE '(^|[^[:alnum:]])([1-9][0-9]*[[:space:]]+(failed|failing|failures?|errors?)|FAIL:|ERROR:)([^[:alnum:]]|$)' "$f" 2>/dev/null; then
+    maybe_fail G8 "CI-native: log file reports failures/errors: $f"
   fi
 }
 
@@ -459,7 +466,8 @@ verify_sha_git() {
 low_signal_text() {
   local text="$1"
   local lower
-  lower="$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')"
+  lower="$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+  [[ -z "$lower" || "$lower" =~ ^\[.*\]$ ]] && return 0
   if [[ "$lower" =~ ^(tbd|todo|fixme|xxx|n/?a|lorem|placeholder|abc|test|asdf|foo|bar)([[:space:][:punct:]].*)?$ ]]; then
     return 0
   fi
@@ -702,7 +710,7 @@ if need_gate G1; then
           }
           if (has_content) print "filled"
         }
-        in_sec && tolower($0) ~ /n\/?a/ { print "na" }
+        in_sec && tolower($0) ~ /(^|[|[:space:]])n\/?a([|[:space:][:punct:]]|$)/ { print "na" }
       ' "$SPEC" 2>/dev/null || true)"
       if [[ "$is_refactor_spec" -eq 0 ]] && ! printf '%s' "$filled" | grep -qE 'filled|na'; then
         maybe_fail G1 "'$label' section present but empty (no filled row, no explicit N/A)"
@@ -764,7 +772,7 @@ fi
 if need_gate G2; then
   file_ok "$CREPORT" || maybe_fail G2 "missing 03-clarify-report.md"
   if file_ok "$CREPORT"; then
-    if grep -qE '## G2' "$CREPORT" && grep -qE 'G2.*☑ FAIL' "$CREPORT"; then
+    if grep -qE '^##[[:space:]]*G2' "$CREPORT" && awk '/^##[[:space:]]*G2/{in_g2=1;next} /^##[[:space:]]/{in_g2=0} in_g2 && /(☑|\[[xX]\])[[:space:]]*FAIL/{found=1;exit} END{exit !found}' "$CREPORT"; then
       maybe_fail G2 "03-clarify-report marks G2 FAIL"
     fi
     # Count claim rows whose Match/Status column is NO or UNCLEAR with no
@@ -998,7 +1006,7 @@ if need_gate G6; then
     unverifiable_pass="$(awk -F'|' '
       /^##[[:space:]]*Coverage map/ { in_cov = 1; next }
       /^##[[:space:]]/ && !/Coverage map/ { in_cov = 0 }
-      in_cov && $0 ~ /^\|/ && $0 ~ /[Tt]est/ {
+      in_cov && !header_seen && $0 ~ /^\|/ && $0 ~ /[Tt]est/ {
         for (i = 1; i <= NF; i++) {
           h = $i
           gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
@@ -1006,6 +1014,7 @@ if need_gate G6; then
           if (hl ~ /^test/) test_col = i
           if (hl ~ /^result/) result_col = i
         }
+        header_seen = 1
         next
       }
       in_cov && test_col && result_col && /^\|/ && $0 !~ /^\|[[:space:]]*-/ {
@@ -1434,10 +1443,8 @@ if need_gate G8; then
       if placeholderish "$ci" && placeholderish "$junit"; then
         maybe_fail G8 "machine evidence: need CI run URL or junit/xml/log path"
       fi
-      if ! placeholderish "$ci" && [[ ! "$ci" =~ [Hh]ttps?:// ]] && [[ "$ci" != "N/A-local" ]]; then
-        if placeholderish "$junit"; then
-          maybe_fail G8 "machine evidence: CI URL must be http(s) or N/A-local with junit path"
-        fi
+      if ! placeholderish "$ci" && [[ ! "$ci" =~ ^[Hh]ttps?:// ]] && [[ "$ci" != "N/A-local" ]]; then
+        maybe_fail G8 "machine evidence: CI URL must be http(s) or N/A-local (got '$ci')"
       fi
       grep -qiE '^##[[:space:]]+Executed-command ledger' "$TESTEV" || \
         maybe_fail G8 "06b-test-evidence missing executed-command ledger"

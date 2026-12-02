@@ -321,7 +321,10 @@ resolve_workspaces_root() {
 
 resolve_project_home() {
   local slug="${1:-}"
-  resolve_project_slug "$slug" || true
+  if ! resolve_project_slug "$slug"; then
+    DEV_WORKFLOW_PROJECT_SLUG_RESOLVED=""
+    return 1
+  fi
   slug="${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}"
   [[ -n "$slug" ]] || return 1
   resolve_workspaces_root "$slug" || return 1
@@ -338,7 +341,11 @@ resolve_worklog_vars() {
   DEV_WORKFLOW_WORKLOG_DIR=""
 
   if [[ -n "$hint" ]]; then
-    slug="$(_dw_slugify "$hint")"
+    if [[ "$hint" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      slug="$hint"
+    else
+      slug="$(_dw_slugify "$hint")"
+    fi
   elif resolve_project_slug "" 2>/dev/null; then
     slug="${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}"
   fi

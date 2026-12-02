@@ -41,12 +41,12 @@ cmd_record() {
   local kind="" project="" ticket="" pattern="" gap="" evidence=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --kind) kind="${2:-}"; shift 2 ;;
-      --project) project="${2:-}"; shift 2 ;;
-      --ticket) ticket="${2:-}"; shift 2 ;;
-      --pattern) pattern="${2:-}"; shift 2 ;;
-      --gap) gap="${2:-}"; shift 2 ;;
-      --evidence) evidence="${2:-}"; shift 2 ;;
+      --kind) [[ $# -ge 2 ]] || { echo "ERROR: --kind requires a value" >&2; exit 2; }; kind="$2"; shift 2 ;;
+      --project) [[ $# -ge 2 ]] || { echo "ERROR: --project requires a value" >&2; exit 2; }; project="$2"; shift 2 ;;
+      --ticket) [[ $# -ge 2 ]] || { echo "ERROR: --ticket requires a value" >&2; exit 2; }; ticket="$2"; shift 2 ;;
+      --pattern) [[ $# -ge 2 ]] || { echo "ERROR: --pattern requires a value" >&2; exit 2; }; pattern="$2"; shift 2 ;;
+      --gap) [[ $# -ge 2 ]] || { echo "ERROR: --gap requires a value" >&2; exit 2; }; gap="$2"; shift 2 ;;
+      --evidence) [[ $# -ge 2 ]] || { echo "ERROR: --evidence requires a value" >&2; exit 2; }; evidence="$2"; shift 2 ;;
       *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
   done
@@ -72,9 +72,9 @@ cmd_summary() {
   local min_count=1 min_tickets=0 only_ticket="" json=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --min-count) min_count="${2:-1}"; shift 2 ;;
-      --min-tickets) min_tickets="${2:-0}"; shift 2 ;;
-      --ticket) only_ticket="${2:-}"; shift 2 ;;
+      --min-count) [[ $# -ge 2 ]] || { echo "ERROR: --min-count requires a value" >&2; exit 2; }; min_count="$2"; shift 2 ;;
+      --min-tickets) [[ $# -ge 2 ]] || { echo "ERROR: --min-tickets requires a value" >&2; exit 2; }; min_tickets="$2"; shift 2 ;;
+      --ticket) [[ $# -ge 2 ]] || { echo "ERROR: --ticket requires a value" >&2; exit 2; }; only_ticket="$2"; shift 2 ;;
       --json) json=1; shift ;;
       *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
@@ -247,7 +247,7 @@ cmd_anti_regression() {
   local window=5 json=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --window) window="${2:-5}"; shift 2 ;;
+      --window) [[ $# -ge 2 ]] || { echo "ERROR: --window requires a value" >&2; exit 2; }; window="$2"; shift 2 ;;
       --json) json=1; shift ;;
       *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
@@ -303,7 +303,7 @@ cmd_anti_regression() {
       for (e = 1; e <= ec; e++) {
         pos = ev_idx[e]
         bt = 0; bf = 0
-        delete b_seen
+        split("", b_seen)
         for (i = pos - 1; i >= 1; i--) {
           if (tk[i] == "") continue
           if (!b_seen[tk[i]]) {
@@ -314,7 +314,7 @@ cmd_anti_regression() {
           if (kd[i] == "fix_loop" || kd[i] == "gate_fail" || kd[i] == "review_fix") bf++
         }
         at = 0; af = 0
-        delete a_seen
+        split("", a_seen)
         for (i = pos + 1; i <= n; i++) {
           if (tk[i] == "") continue
           if (!a_seen[tk[i]]) {
@@ -324,7 +324,7 @@ cmd_anti_regression() {
           }
           if (kd[i] == "fix_loop" || kd[i] == "gate_fail" || kd[i] == "review_fix") af++
         }
-        status = (at >= win && af >= bf && bf > 0) ? "REGRESSION_RISK" : (at < win ? "INSUFFICIENT_DATA" : "OK")
+        status = (at >= win && bt > 0 && bf > 0 && (af * bt) >= (bf * at)) ? "REGRESSION_RISK" : (at < win ? "INSUFFICIENT_DATA" : "OK")
         printf "%s\034%d\034%d\034%d\034%d\034%s\034%s\n", ts[pos], bt, bf, at, af, status, gp[pos]
       }
     }

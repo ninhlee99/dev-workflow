@@ -20,12 +20,11 @@ Apply `references/locale.md` (auto-detect and record `Chat locale` on first work
    is the last gate before ship — confirm it wasn't missed or silently accepted). For Risk=P0/P1,
    a self-analyzed upstream stage means this ticket never went through real `:spec`/`:clarify`/
    `:confirm` scrutiny; do not fill `07-ship.md` as if it had. Stop and tell the user: name which
-   stage was self-analyzed, and require they explicitly accept the risk (a plain "yes, ship
-   anyway" reply, recorded in `07-ship.md`) or route back to run the real stage first. For
+   stage was self-analyzed; for Risk=P0, route back to run the missing stage first (never bypass); for Risk=P1, require explicit risk acceptance (or route back). For
    Risk=P2, note it in `07-ship.md` and continue.
 3. Fill `07-ship.md` including canary %, soak, on-call, SLO, rollback. **Env / config parity:** grep the diff for newly read env vars/config keys and confirm each is declared in `.env.example`, CI, and infra for every environment. **Migration lock guard:** large `ALTER TABLE` runs with `lock_timeout`/`statement_timeout`, indexes are built `CONCURRENTLY` (or the engine equivalent), backfills are batched.
 4. P0: ensure `02b-security.md` PASS.
-5. Run `/dev-workflow:check <Ticket> [slug] G9` with `--strict`.
+5. Run `"$DEV_WORKFLOW_PLUGIN/bin/check-gates.sh" <Ticket> --project <slug> --min G9 --strict` for P0/P1 (omit `--strict` for P2/Refactor when optional upstream gates were skipped).
 6. If in pilot, append row per `references/pilot.md`.
 7. Never push/merge unless user explicitly asks.
 8. G9 structural PASS is not final for P0/P1 — run `/dev-workflow:audit <Ticket>` next. Structural

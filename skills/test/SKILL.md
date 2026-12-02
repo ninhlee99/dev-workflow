@@ -37,7 +37,7 @@ repo right now. A stale SHA (yesterday's commit, evidence pasted from a differen
 non-strict and fails `--strict` — that gap is the whole point of running `--strict` before merge
 instead of trusting the non-strict pass from earlier in the loop.
 
-Run non-strict while iterating; always run `--min G9 --strict` as the actual pre-merge gate.
+Run non-strict while iterating; always run `--min G9 --strict` for P0/P1 as the actual pre-merge gate (use `--min G9` for P2/Refactor when optional upstream gates were skipped).
 
 ## 9/10 controls
 

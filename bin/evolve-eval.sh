@@ -65,14 +65,16 @@ for mf in "$PLUGIN_DIR"/.claude-plugin/plugin.json "$PLUGIN_DIR"/.claude-plugin/
 done
 for hf in "$PLUGIN_DIR/hooks.json" "$PLUGIN_DIR/.claude-plugin/hooks.json" "$PLUGIN_DIR/hosts/antigravity/hooks.json"; do
   [[ -f "$hf" ]] || continue
+  hf_base="$PLUGIN_DIR"
+  [[ "$hf" == "$PLUGIN_DIR/hosts/antigravity/"* ]] && hf_base="$PLUGIN_DIR/hosts/antigravity"
   while IFS= read -r cmd; do
     rel="${cmd#\$\{CLAUDE_PLUGIN_ROOT\}/}"
     rel="${rel#./}"
-    [[ -x "$PLUGIN_DIR/$rel" ]] || { echo "FAIL: hook target not executable ($cmd) in ${hf#"$PLUGIN_DIR"/}" >&2; exit 1; }
+    [[ -x "$hf_base/$rel" ]] || { echo "FAIL: hook target not executable ($cmd) in ${hf#"$PLUGIN_DIR"/}" >&2; exit 1; }
   done < <(sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$hf")
 done
-for sub in bin rules agents references templates hooks.json; do
-  if ! diff -rq "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
+for sub in bin rules agents references templates skills assets hooks.json; do
+  if ! diff -rq -x _vendor "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
     echo "FAIL: hosts/antigravity/$sub out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
     exit 1
   fi
@@ -89,8 +91,7 @@ if [[ "$SKIP_SUITES" -eq 0 && "${DEV_WORKFLOW_IN_EVAL:-0}" -eq 0 ]]; then
 fi
 
 if command -v agy >/dev/null 2>&1; then
-  echo "==> 6. Antigravity bundle rebuild & strict validate"
-  bash "$PLUGIN_DIR/hosts/antigravity/rebuild.sh" >/dev/null
+  echo "==> 6. Antigravity strict validate"
   agy plugin validate "$PLUGIN_DIR/hosts/antigravity" --strict
 fi
 

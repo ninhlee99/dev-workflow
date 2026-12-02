@@ -22,13 +22,13 @@ clarify check. Both of those must already have structurally passed.
 
 ## Precondition
 
-Refuse to run if `check-gates.sh <Ticket> --min G9 --strict` has not exited 0. Print the command
+Refuse to run if `check-gates.sh <Ticket> --min G9 --strict` (for P0/P1; `--min G9` for P2/Refactor) has not exited 0. Print the command
 and ask the user to run it first if unclear.
 
 **Small-P1 exception.** Check `references/risk.md` "Small-P1 audit exception" first. If Risk=P1
 and the ticket meets every condition there (single file/module, no new API/route/schema, no new
 user-visible state), say so once in the user's `Chat locale` and offer the skip (e.g. in `Chat locale`:
-`"Small ticket eligible for Small-P1 exception — skip AUDIT and run check --min AUDIT (without --strict) to record, or run full AUDIT?"`). Wait for the answer; never decide silently. Risk=P0 never
+`"Small ticket eligible for Small-P1 exception — mark 'Small-P1: eligible' in INDEX.md and run check --min AUDIT (without --strict) to record, or run full AUDIT?"`). Wait for the answer; never decide silently. Risk=P0 never
 gets this exception regardless of diff size — proceed to full AUDIT below for P0, and for any P1
 that doesn't meet the exception or where the user chose full AUDIT anyway.
 

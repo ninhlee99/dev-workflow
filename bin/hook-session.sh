@@ -66,5 +66,5 @@ msg="dev-workflow Harness² agent is active (Level-1 Propose->Probe->Compose, 5-
 if [[ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]] || printf '%s' "${payload:-}" | grep -q '"hook_event_name"'; then
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":%s}}\n' "$(_dw_json_escape "$msg")"
 else
-  printf '{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}\n' "$(_dw_json_escape "$msg")"
+  printf '{"injectSteps":[{"systemMessage":%s}]}\n' "$(_dw_json_escape "$msg")"
 fi

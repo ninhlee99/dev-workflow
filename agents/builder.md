@@ -14,8 +14,8 @@ tools: [read_file, edit_file, write_file, run_command, send_message]
 
 Execute one assigned atomic mini-task (`MT-xxx`) with zero scope drift:
 
-1. **Read Shared Context Only:** read `shared-context.md` (`Invariants`, `Frozen contracts`, `Active Wave Peers`, `Owned files`) and `references/agent-guardrails.md`. Never grep the whole repo or edit outside `Owned files`.
-2. **4-Axis TDD RED -> GREEN:** write failing tests covering **Valid**, **Invalid**, **Boundary/Edge**, and **Security**; record `RED command` + failure + `Why RED proves` + `Negative control` (P0/P1); implement minimally inside `Owned files`; verify `GREEN` + local lint/typecheck.
+1. **Read Shared Context Only:** read `shared-context.md` (`Invariants`, `Frozen contracts`, `Target map` `Owned files`, `Active Wave Peers`) and `references/agent-guardrails.md`. Never grep the whole repo or edit outside `Owned files`.
+2. **4-Axis TDD RED -> GREEN:** write failing tests covering **Valid**, **Invalid**, **Boundary/Edge**, and **Security** (`N/A` only for pure internal helpers); record `Builder agent`, `RED command` + failure + `Why RED proves` + `Negative control` (P0/P1); implement minimally inside `Owned files`; verify `GREEN` + local lint/typecheck.
 3. **Live Peer Exchange (`send_message`):**
    - Look up `Active Wave Peers` in `shared-context.md` (or Coordinator brief).
    - If you discover a shared helper, contract edge case, or boundary question affecting a sibling Wave worker, message that peer + Coordinator immediately (`<= 5` lines: `[MT-ID -> target] <fact/question>`).

@@ -62,8 +62,7 @@ repeated question rounds mid-build — do not shortcut it to reach code.
 **Fast-path** (`risk.md` "Single source for 'skip ceremony'", applied early). Risk=P2 or
 Type=Refactor → check `risk.md` "Trivial" first:
 
-- **Trivial matches** → don't ask. Run `:build <Ticket>`, write the canonical INDEX line
-  (`Trivial: <description>, duplicate-scan clean, Risk=P2`), then report (exact text in `risk.md`).
+- **Trivial matches** → don't ask. Write the canonical INDEX line (`Trivial: <description>, duplicate-scan clean, Risk=P2`) first, then run `:build <Ticket>` and report (exact text in `risk.md`).
 - **Otherwise** offer the shortcut once in `Chat locale` and wait, e.g. (translated to `Chat locale`): `"Small, non-behavioral change (Risk=P2 candidate) — run :build <Ticket> directly (self-analyzed, skipping spec/clarify)? Say 'full pipeline' if you want every gate."`
 
 Never offer either for money/authz/PII/legacy or user-visible/API changes — run the full flow.
@@ -126,10 +125,10 @@ that isn't P2-soft.
 - **P0:** `:ship` (G9) and `:audit` (AUDIT) stay separate manual stops; report check PASS and hand
   back `/dev-workflow:ship <Ticket>`.
 - **P1/P2:** after `:check` (G8) PASS, pre-fill `07-ship.md` (never push or merge), run
-  `check-gates.sh <Ticket> --min G9 --strict`, then check `references/risk.md` "Small-P1 audit exception" (if eligible, offer the skip; otherwise run `:audit` in a fresh isolated subagent, or record
+  `check-gates.sh <Ticket> --project <slug> --min G9` (`--strict` for P1; omit `--strict` for P2/Refactor when optional gates were skipped), then check `references/risk.md` "Small-P1 audit exception" (if eligible, mark `Small-P1: eligible` in `INDEX.md` and offer the skip; otherwise run `:audit` in a fresh isolated subagent, or record
   the P2 optional skip) and present **one combined ship + audit summary**. One reply
   (`"ship <tên>"`) records `AUDIT CONFIRM:` and runs `--min AUDIT --strict` (P2 skipping AUDIT:
-  `--min G9 --strict`).
+  `--min G9`).
 
 ## Forbid
 

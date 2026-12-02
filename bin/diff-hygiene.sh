@@ -57,7 +57,7 @@ else
     # Same carve-out as hook-stop.sh: workflow notes may quote the patterns.
     [[ "$untracked" =~ (^|/)(worklogs|\.workspaces|\.experience)/ ]] && continue
     diff_txt="$diff_txt
-$(git -C "$REPO" diff --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | sed -E "s#^\+\+\+ b/.*#+++ b/$untracked#" || true)"
+$(git -C "$REPO" diff --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | awk -v p="$untracked" '/^\+\+\+ b\//{print "+++ b/" p; next} {print}' || true)"
   done < <(cd "$REPO" && git ls-files -z --others --exclude-standard 2>/dev/null)
 fi
 
@@ -73,9 +73,9 @@ _scan_diff() {
     function self_file(f) { return self_repo == 1 && f ~ /(^|\/)(bin\/(check-gates|hook-guard|diff-hygiene)\.sh|bin\/lib\/secrets\.sh|tests\/[^\/]+\.sh|fixtures\/.*)$/ }
     function is_assert(l) { return l ~ /(expect\(|assert|should[. ]|\.to(Be|Equal|Have|Match|Throw)|must_|refute)/ }
     function is_test(f) { return f ~ /(^|\/)(tests?|spec|__tests__)\/|[._-](test|spec)\.[A-Za-z]+$|_test\.(go|py|rb)$|(^|\/)test_[^\/]*\.py$/ }
-    /^--- a\// { old = substr($0, 7); next }
+    /^--- (a\/|\/dev\/null)/ { old = ($0 == "--- /dev/null" ? "" : substr($0, 7)); next }
     /^\+\+\+ b\// { cur = substr($0, 7); next }
-    /^-[^-]/ {
+    /^-/ {
       if (self_file(old)) next
       if (is_test(old) && is_assert(substr($0, 2))) {
         if (!(old in rem)) rem_line[old] = substr($0, 2)
@@ -87,7 +87,7 @@ _scan_diff() {
       for (f in rem) if (rem[f] > add[f] + 0)
         print (strict ? "FAIL" : "WARN") "\tremoved-assertion\t" f "\t" (rem[f] - add[f]) " net assertion line(s) removed, e.g. " rem_line[f]
     }
-    /^\+[^+]/ {
+    /^\+/ {
       line = substr($0, 2)
       if (is_test(cur) && is_assert(line)) add[cur]++
       # Skip plugin checker/scanner definitions themselves

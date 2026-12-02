@@ -182,6 +182,22 @@ _is_trivial_p2() {
     dw_index_is_trivial "$wl/INDEX.md"
 }
 
+if [[ "$has_push" -eq 1 ]]; then
+  cd "$base_pwd"
+  if [[ -n "$push_c" && -d "$push_c" ]]; then
+    cd "$push_c"
+  fi
+  if resolve_ticket_worklog_from_cwd && [[ -d "$DEV_WORKFLOW_WORKLOG_DIR" ]]; then
+    ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
+    worklog="$DEV_WORKFLOW_WORKLOG_DIR"
+    if ! _is_trivial_p2 "$worklog"; then
+      if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
+        ask_out "dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
+      fi
+    fi
+  fi
+fi
+
 if [[ "$has_commit" -eq 1 ]]; then
   cd "$base_pwd"
   if [[ -n "$commit_c" && -d "$commit_c" ]]; then
@@ -207,7 +223,7 @@ $(git diff -U0 2>/dev/null || true)"
         !skip { print }
       ')"
     fi
-    if [[ -n "$staged_diff" ]] && printf '%s' "$staged_diff" | grep -qE "^\+.*($DW_SECRET_ERE)"; then
+    if [[ -n "$staged_diff" ]] && printf '%s\n' "$staged_diff" | sed -nE 's/^\+([^+]|$)/\1/p' | grep -qE "$DW_SECRET_ERE"; then
       ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
     fi
 
@@ -236,29 +252,26 @@ $(git diff -U0 2>/dev/null || true)"
           ask_out "dev-workflow: $ticket still has $open_p0p1 unresolved P0/P1 finding(s) in 06-review-qa.md. Run /dev-workflow:fix $ticket first, or confirm commit anyway."
         fi
       fi
-      if [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$worklog/INDEX.md" 2>/dev/null && \
-         ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null && \
-         ! grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null; then
-        staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
-        if [[ -n "$staged_code" ]]; then
-          ask_out "dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
-        fi
+      is_p0p1=0
+      if [[ -f "$worklog/02-spec.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^[:alnum:]]|$)' "$worklog/02-spec.md" 2>/dev/null; then
+        is_p0p1=1
+      elif [[ -f "$worklog/INDEX.md" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^[:alnum:]]|$)' "$worklog/INDEX.md" 2>/dev/null; then
+        is_p0p1=1
       fi
-    fi
-  fi
-fi
-
-if [[ "$has_push" -eq 1 ]]; then
-  cd "$base_pwd"
-  if [[ -n "$push_c" && -d "$push_c" ]]; then
-    cd "$push_c"
-  fi
-  if resolve_ticket_worklog_from_cwd && [[ -d "$DEV_WORKFLOW_WORKLOG_DIR" ]]; then
-    ticket="$DEV_WORKFLOW_TICKET_RESOLVED"
-    worklog="$DEV_WORKFLOW_WORKLOG_DIR"
-    if ! _is_trivial_p2 "$worklog"; then
-      if ! "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G8 --strict >/dev/null 2>&1; then
-        ask_out "dev-workflow: Ticket $ticket has not passed strict gate G8 (tests + clean git HEAD SHA) yet. Run /dev-workflow:check $ticket G8 --strict first, or confirm push anyway."
+      if [[ "$is_p0p1" -eq 1 ]] && \
+         ! grep -qE '(☑|\[[xX]\])[[:space:]]*Refactor' "$worklog/INDEX.md" 2>/dev/null; then
+        g3_ok=1
+        grep -qE "CONFIRM G3:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null || g3_ok=0
+        [[ -f "$worklog/03b-human-confirm.md" ]] || g3_ok=0
+        if grep -qE '(☑|\[[xX]\])[[:space:]]*P0([^[:alnum:]]|$)' "$worklog/02-spec.md" "$worklog/INDEX.md" 2>/dev/null; then
+          grep -qE "CONFIRM G3-PM:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null || g3_ok=0
+        fi
+        if [[ "$g3_ok" -eq 0 ]]; then
+          staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
+          if [[ -n "$staged_code" ]]; then
+            ask_out "dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
+          fi
+        fi
       fi
     fi
   fi

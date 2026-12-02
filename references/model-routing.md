@@ -18,8 +18,8 @@ Coordinator assigns each subagent / stage the **cheapest model tier that preserv
    ```
    Override host/model aliases via `DEV_WORKFLOW_HOST` and `DEV_WORKFLOW_MODEL_T1`/`T2`/`T3` if CLI model IDs differ locally. `dispatch=solo-inline` signals sequential `:build` + single isolated `:review` to skip worker spawn tax.
 2. **Auto-Escalation on Failure (Harness² Safety):**
-   - If a `T1-LITE` worker fails pass 1 (test/checklist/review defect), pass `--retry 2` -> upgrades to `T2-STD`.
-   - If `T2-STD` fails pass 2 -> upgrades to `T3-PRO`.
+   - If a `T1-LITE` worker fails pass 1 (test/checklist/review defect), pass `--retry 2` -> upgrades to `T2-STD`; `--retry 4` -> upgrades `T1-LITE` to `T3-PRO`.
+   - If `T2-STD` fails pass 2 (`--retry 2`) -> upgrades to `T3-PRO`.
    - Never run infinite retries on a weak model when `--retry 2` indicates subtle coupling.
 3. **Review Independence Rule:**
    - Never review `T2-STD`/`T3-PRO` code with a `T1-LITE` reviewer on `P0`/`P1`. Isolated `:review` and `:audit` use `T3-PRO` for `P0`/`P1` and `T2-STD` for `P2`.

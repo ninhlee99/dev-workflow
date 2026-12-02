@@ -27,7 +27,7 @@ _placeholder() {
   local v="${1:-}"
   v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
   [[ -z "$v" || "$v" == "…" || "$v" == "..." || "$v" == "TBD" ]] && return 0
-  printf '%s' "$v" | grep -qE '<[A-Za-z][A-Za-z0-9_ /|-]*>' && return 0
+  printf '%s' "$v" | grep -qE '(^|[[:space:]])<[A-Za-z][A-Za-z0-9_ /|-]*>' && return 0
   return 1
 }
 
@@ -138,9 +138,14 @@ cmd_route() {
   if [[ "$risk" == "P0" ]]; then
     tier="T3-PRO"
     reason="P0 high-risk security/money/authz/legacy scope"
-  elif [[ "$stage" == "review" || "$stage" == "audit" ]] && [[ "$risk" == "P1" ]]; then
-    tier="T3-PRO"
-    reason="independent P1 $stage requires strong reasoning"
+  elif [[ "$stage" == "review" || "$stage" == "audit" ]]; then
+    if [[ "$risk" == "P1" ]]; then
+      tier="T3-PRO"
+      reason="independent P1 $stage requires strong reasoning"
+    else
+      tier="T2-STD"
+      reason="independent $risk $stage requires at least T2-STD"
+    fi
   elif [[ "$stage" == "mini-review" ]]; then
     if [[ "$complexity" == "high" ]]; then
       tier="T3-PRO"
@@ -155,12 +160,15 @@ cmd_route() {
   elif [[ "$complexity" == "high" ]]; then
     tier="T3-PRO"
     reason="high complexity architecture/root-cause/concurrency"
-  elif [[ "$complexity" == "low" ]] && { [[ "$risk" == "P2" ]] || [[ "$ttype" == "refactor" ]] || [[ "$ttype" == "test" ]] || [[ "$ttype" == "docs" ]] || [[ "$stage" == "lookup" ]]; }; then
+  elif [[ "$complexity" == "low" ]] && { [[ "$risk" == "P2" ]] || [[ "$ttype" == "refactor" ]] || [[ "$ttype" == "test" ]] || [[ "$ttype" == "docs" ]] || [[ "$stage" == "lookup" || "$stage" == "status" || "$stage" == "fixture" ]]; }; then
     tier="T1-LITE"
     reason="low-complexity bounded task ($ttype/$risk)"
   fi
 
-  if [[ "$retry" -ge 2 ]]; then
+  if [[ "$retry" -ge 4 && "$tier" == "T1-LITE" ]]; then
+    tier="T3-PRO"
+    reason="auto-escalated from T1-LITE after retry=$retry"
+  elif [[ "$retry" -ge 2 ]]; then
     if [[ "$tier" == "T1-LITE" ]]; then
       tier="T2-STD"
       reason="auto-escalated from T1-LITE after retry=$retry"
@@ -175,7 +183,7 @@ cmd_route() {
   if [[ "$repos" -ge 2 ]]; then
     dispatch_mode="parallel-workers"
   elif [[ "$tasks" -gt 1 ]]; then
-    if [[ "$avg_lines" -le 15 && "$tasks" -le 4 && "$complexity" == "low" ]]; then
+    if [[ "$avg_lines" -le 15 && "$tasks" -le 4 && "$complexity" == "low" && "$risk" != "P0" ]]; then
       dispatch_mode="micro-batch"
     elif [[ "$tasks" -le 4 && "$avg_lines" -le 45 && "$complexity" != "high" && "$risk" != "P0" ]]; then
       dispatch_mode="solo-inline"
@@ -323,15 +331,17 @@ cmd_verify() {
   else
     local tm_lc
     tm_lc="$(printf '%s' "$tmatrix" | tr '[:upper:]' '[:lower:]')"
-    # Word-bounded: a bare 'valid' substring also matches 'invalid'.
-    if ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])valid([^[:alnum:]]|$)' || ! printf '%s' "$tm_lc" | grep -qE 'invalid' || \
-       ! printf '%s' "$tm_lc" | grep -qE 'edge' || ! printf '%s' "$tm_lc" | grep -qE 'security'; then
+    # Word-bounded: a bare 'valid' substring also matches 'invalid', and 'edge' matches 'knowledge'.
+    if ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])valid([^[:alnum:]]|$)' || \
+       ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])invalid([^[:alnum:]]|$)' || \
+       ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])edge([^[:alnum:]]|$)' || \
+       ! printf '%s' "$tm_lc" | grep -qE '(^|[^[:alnum:]])security([^[:alnum:]]|$)'; then
       echo "FAIL [$file]: Test matrix must cover valid, invalid, edge, and security cases (got '$tmatrix')" >&2
       fails=$((fails + 1))
     fi
     # Reject a zero count, a non-zero failed/skipped/todo count, or a status word
     # right after a case (`edge: TODO`). Prose like "rejects failed login" is fine.
-    if printf '%s' "$tm_lc" | grep -qE '(valid|invalid|edge|security)[[:space:]]*[:=][[:space:]]*(0([^0-9]|$)|(todo|tbd|skip(ped)?|fail(ed|ing)?|pending)([^[:alnum:]]|$))|[:=][[:space:]]*[0-9]+[[:space:]]+(failed|failing|skipped|todo|pending)([^[:alnum:]]|$)|(^|[^0-9])[1-9][0-9]*[[:space:]]+(failed|failing|failures?|skipped)([^[:alnum:]]|$)'; then
+    if printf '%s' "$tm_lc" | grep -qE '(valid|invalid|edge|security)[[:space:]]*[:=]?[[:space:]]*(0([^0-9]|$)|(todo|tbd|skip(ped)?|fail(ed|ing)?|pending)([^[:alnum:]]|$))|[:=][[:space:]]*[0-9]+[[:space:]]+(failed|failing|skipped|todo|pending)([^[:alnum:]]|$)|(^|[^0-9])[1-9][0-9]*[[:space:]]+(failed|failing|failures?|skipped)([^[:alnum:]]|$)'; then
       echo "FAIL [$file]: Test matrix has a zero, failed, skipped or todo case" >&2
       fails=$((fails + 1))
     fi
@@ -354,7 +364,7 @@ cmd_verify() {
   # (mini-tasks/../INDEX.md); otherwise optional, but once present it must be filled.
   local pkt_risk="" pkt_index
   pkt_index="$(cd "$(dirname "$file")/.." 2>/dev/null && pwd)/INDEX.md"
-  if [[ -f "$pkt_index" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$pkt_index"; then
+  if [[ -f "$pkt_index" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]([^0-9[:alnum:]]|$)' "$pkt_index"; then
     pkt_risk="P0/P1"
   fi
   if [[ -n "$pkt_risk" ]]; then
@@ -386,7 +396,7 @@ cmd_verify() {
   local open_finding_hit
   open_finding_hit="$(printf '%s' "$rev_findings" | awk '
     {
-      n = split($0, parts, /[;\n]+/)
+      n = split($0, parts, /[;,\n]+/)
       for (i = 1; i <= n; i++) {
         p = tolower(parts[i])
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", p)
@@ -409,11 +419,11 @@ cmd_verify() {
     echo "FAIL [$file]: Review findings contain unresolved OPEN/DRIFT/REGRESSION/FAIL item" >&2
     fails=$((fails + 1))
   fi
-  if ! printf '%s' "$rev_verdict" | grep -qiE '^PASS([[:space:]]|$)'; then
+  if ! printf '%s' "$rev_verdict" | grep -qiE '^(☑[[:space:]]*|\[[xX]\][[:space:]]*)?PASS([[:space:]]|$)'; then
     echo "FAIL [$file]: Review verdict must be PASS before handoff (got '$rev_verdict')" >&2
     fails=$((fails + 1))
   fi
-  if ! printf '%s' "$verdict" | grep -qiE '^PASS([[:space:]]|$)'; then
+  if ! printf '%s' "$verdict" | grep -qiE '^(☑[[:space:]]*|\[[xX]\][[:space:]]*)?PASS([[:space:]]|$)'; then
     echo "FAIL [$file]: Verdict must be PASS (got '$verdict')" >&2
     fails=$((fails + 1))
   fi
@@ -441,7 +451,7 @@ cmd_verify_dir() {
   [[ -n "$dir" && -d "$dir" ]] || { echo "FAIL: missing mini-tasks dir: $dir" >&2; exit 1; }
   local count=0 f fails=0 tmp_owners
   tmp_owners="$(mktemp)"
-  trap 'rm -f "${tmp_owners:-}"' RETURN
+  trap 'rm -f "${tmp_owners:-}"; shopt -u nullglob' RETURN
   shopt -s nullglob
   for f in "$dir"/*.md; do
     count=$((count + 1))
@@ -727,7 +737,12 @@ cmd_dag_check() {
           }
         }
       }
-      if (errs == 0) print "PASS: DAG valid (" n " node(s), 0 cycles)"
+      if (n == 0) {
+        print "FAIL: no DAG table found (requires ID/# and Depends on/Blocked by columns)"
+        errs++
+      } else if (errs == 0) {
+        print "PASS: DAG valid (" n " node(s), 0 cycles)"
+      }
     }
   ' "$file")"
   printf '%s\n' "$err"
