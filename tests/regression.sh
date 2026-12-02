@@ -1776,5 +1776,72 @@ out="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"cd %s &&
 [[ "$out" == *ask* ]] && ok "P2 large Antigravity command follows cd" || bad "P2 large Antigravity command follows cd"
 rm -rf "$Q"
 
+# --- Round 7: add-then-commit and pathspec commits are scanned ---
+R7="$(mktemp -d)"
+R7W="$R7/ws/demo/worklogs/AB-1"
+mkdir -p "$R7W" "$R7/repo/src"
+git -C "$R7/repo" init -q
+printf 'a\n' >"$R7/repo/app.js"; printf 'a\n' >"$R7/repo/src/b.js"
+git -C "$R7/repo" add . && git -C "$R7/repo" -c user.email=a@b -c user.name=a commit -qm i && git -C "$R7/repo" checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$R7/repo" >"$R7/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P2\n' >"$R7W/INDEX.md"
+r7_hook() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_input":{"command":"%s"}}' "${2:-$R7/repo}" "$1" | env DEV_WORKFLOW_WORKSPACES_ROOT="$R7/ws" DEV_WORKFLOW_TELEMETRY=0 "$ROOT/bin/hook-guard.sh"; }
+r7_ask() { local name="$1" c; shift; for c in "$@"; do [[ "$(r7_hook "$c")" == *secret* ]] || { bad "$name: $c"; return; }; done; ok "$name"; }
+r7_quiet() { local name="$1" c; shift; for c in "$@"; do [[ "$(r7_hook "$c")" == '{}' ]] || { bad "$name: $c"; return; }; done; ok "$name"; }
+key="AKIA""ABCDEFGHIJKLMNOP"
+printf 'k=%s\n' "$key" >"$R7/repo/new.env.js"
+r7_ask "R19 add of a new file then commit is scanned" 'git add -A && git commit -m x' 'git add . ; git commit -m x' \
+  'git add new.env.js && git commit -m x' 'git add *.js && git commit -m x' 'git add $F && git commit -m x' "git -C $R7/repo add --all && git -C $R7/repo commit -m x"
+r7_quiet "R19 untracked file outside the added paths stays quiet" 'git add src && git commit -m x' 'git add -u && git commit -m x' \
+  'git add -n . && git commit -m x' 'git commit -m x' 'git commit -m new.env.js' 'git commit -m x 2>&1' 'git commit -am x'
+[[ "$(r7_hook 'git add ../new.env.js && git commit -m x' "$R7/repo/src")" == *secret* ]] && ok "R19 add paths resolve from the command directory" || bad "R19 add paths resolve from the command directory"
+rm "$R7/repo/new.env.js"; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_ask "R20 modified tracked file committed by path or add is scanned" 'git add app.js && git commit -m x' 'git add -u && git commit -m x' \
+  'git commit app.js -m x' 'git commit -m x -- app.js' 'git commit -qm x app.js' 'git commit -i app.js -m x'
+r7_quiet "R20 other paths and message values stay quiet" 'git commit src/b.js -m x' 'git add src && git commit -m x' 'git commit -F app.js' 'git commit --trailer app.js -m x'
+printf -- '- **Risk:** ☑ P1\n' >"$R7W/INDEX.md"
+git -C "$R7/repo" checkout -q app.js; printf 'b\n' >>"$R7/repo/app.js"
+[[ "$(r7_hook 'git add app.js && git commit -m x')" == *'CONFIRM G3'* && "$(r7_hook 'git commit app.js -m x')" == *'CONFIRM G3'* ]] \
+  && ok "R19 code added in the same command needs CONFIRM G3" || bad "R19 code added in the same command needs CONFIRM G3"
+env DEV_WORKFLOW_WORKSPACES_ROOT="$R7/ws" "$ROOT/bin/mini-task.sh" peers AB-1 --project demo --wave 1 --entry 'MT-1|a|builder|x' >/dev/null 2>"$R7/err"
+env DEV_WORKFLOW_WORKSPACES_ROOT="$R7/ws" "$ROOT/bin/mini-task.sh" peers AB-1 --project demo --wave 1 --entry 'MT-1|a|builder|x' >/dev/null 2>>"$R7/err"
+[[ ! -s "$R7/err" && "$(grep -c 'MT-1' "$R7W/shared-context.md")" == 1 ]] && ok "R21 peers entry registered once, no grep error" || bad "R21 peers entry registered once, no grep error"
+printf -- '- **Risk:** ☑ P2\n' >"$R7W/INDEX.md"
+git -C "$R7/repo" checkout -q app.js
+printf '.env\n' >"$R7/repo/.git/info/exclude"; printf 'k=%s\n' "$key" >"$R7/repo/.env"
+r7_ask "R22 force-added ignored file is scanned" 'git add -f .env && git commit -m x' 'git add --force . && git commit -m x'
+r7_quiet "R22 ignored file without -f stays quiet" 'git add . && git commit -m x'
+rm "$R7/repo/.env"
+mkdir "$R7/repo/gen"; for i in $(seq 1 201); do : >"$R7/repo/gen/$i.md"; done; printf 'k=%s\n' "$key" >"$R7/repo/zz.js"
+r7_ask "R23 secret after hundreds of new files is found" 'git add -A && git commit -m x'
+printf -- '- **Risk:** ☑ P1\n' >"$R7W/INDEX.md"; printf 'x\n' >"$R7/repo/zz.js"
+[[ "$(r7_hook 'git add -A && git commit -m x')" == *'CONFIRM G3'* ]] && ok "R23 code after hundreds of new files needs G3" || bad "R23 code after hundreds of new files needs G3"
+rm -rf "$R7/repo/gen" "$R7/repo/zz.js"
+mkdir "$R7/repo/docs"; printf 'n\n' >"$R7/repo/docs/notes.txt"
+[[ "$(r7_hook 'git add notes.txt && git commit -m x' "$R7/repo/docs")" == '{}' ]] && ok "R24 docs added from a subdirectory stay quiet" || bad "R24 docs added from a subdirectory stay quiet"
+rm -rf "$R7/repo/docs"
+printf -- '- **Risk:** ☑ P2\n' >"$R7W/INDEX.md"
+printf 'k=%s\n' "$key" >"$R7/repo/new.env.js"; printf 'new.env.js\n' >"$R7/list"
+r7_ask "R25 pathspec-from-file and xargs adds are scanned" "git add --pathspec-from-file $R7/list && git commit -m x" "git add --pathspec-from-file=$R7/list && git commit -m x" 'echo new.env.js | xargs git add && git commit -m x'
+rm "$R7/repo/new.env.js"; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_ask "R25 commit pathspec-from-file is scanned" "git commit --pathspec-from-file=$R7/list -m x"
+git -C "$R7/repo" checkout -q app.js
+git init -q "$R7/other"; printf 'k=%s\n' "$key" >"$R7/other/s.js"
+r7_quiet "R26 add in another repo does not affect this commit" "git -C $R7/other add -A && git commit -m x"
+printf 'a\n' >"$R7/repo/a.md"; printf "it.skip('x')\n" >"$R7/repo/é.test.js"; git -C "$R7/repo" add a.md é.test.js
+assert_failure_output "R27 diff-hygiene reads non-ASCII file names" 'skipped-test' "$ROOT/bin/diff-hygiene.sh" --repo "$R7/repo" --staged
+bash -c 'source "$1"; slow() { sleep 37.91 | cat; }; dw_run_bounded 1 slow || true' _ "$ROOT/bin/lib/bounded.sh"
+sleep 0.5
+pgrep -f '^sleep 37\.91$' >/dev/null && { bad "R28 a timed-out pipeline leaves no process"; pkill -f '^sleep 37\.91$' || true; } || ok "R28 a timed-out pipeline leaves no process"
+printf -- '- **Risk:** ☑ P2\n' >"$R7W/INDEX.md"
+pad="$(head -c 101000 /dev/zero | tr '\0' x)"
+printf 'k=%s\n' "$key" >"$R7/repo/.env"
+r7_ask "R29 large command keeps add -f" "git add -f .env && git commit -m $pad"
+rm "$R7/repo/.env"; git -C "$R7/repo" reset -q; git -C "$R7/repo" checkout -q app.js; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+r7_ask "R29 large command scans a committed path" "git commit app.js -m $pad"
+r7_quiet "R29 large command without paths stays quiet" "git commit -m $pad"
+git -C "$R7/repo" checkout -q app.js
+rm -rf "$R7"
+
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

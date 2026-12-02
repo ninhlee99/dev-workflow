@@ -842,7 +842,7 @@ cmd_peers() {
 
   [[ -n "$entry" ]] || { echo "ERROR: --entry or --clear required" >&2; exit 2; }
   local line="- Wave ${wave:-1} | ${entry}"
-  if ! grep -qF "$line" "$sc"; then
+  if ! grep -qxF -- "$line" "$sc"; then
     DW_PEER_LINE="$line" awk '
       /^## Active Wave Peers/ { print; print ENVIRON["DW_PEER_LINE"]; added=1; next }
       { print }

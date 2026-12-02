@@ -46,20 +46,20 @@ SELF_REPO=0
 
 diff_txt=""
 if [[ -n "$RANGE" ]]; then
-  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 "$RANGE" --)" || { echo "ERROR: cannot diff range: $RANGE" >&2; exit 2; }
+  diff_txt="$(git -C "$REPO" -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 "$RANGE" --)" || { echo "ERROR: cannot diff range: $RANGE" >&2; exit 2; }
 elif [[ "$STAGED" -eq 1 ]]; then
-  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0)" || { echo "ERROR: git diff --cached failed" >&2; exit 2; }
+  diff_txt="$(git -C "$REPO" -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0)" || { echo "ERROR: git diff --cached failed" >&2; exit 2; }
 else
   # Before the first commit there is no HEAD: the staged diff is the whole change.
   if git -C "$REPO" rev-parse -q --verify HEAD >/dev/null; then base=HEAD; else base=--cached; fi
-  diff_txt="$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0)" || { echo "ERROR: git diff failed" >&2; exit 2; }
+  diff_txt="$(git -C "$REPO" -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0)" || { echo "ERROR: git diff failed" >&2; exit 2; }
   # `git diff HEAD` omits untracked files: a brand-new file holding a secret or
   # a focused test would otherwise pass. Append them as /dev/null diffs.
   while IFS= read -r -d "" untracked; do
     # Same carve-out as hook-stop.sh: workflow notes may quote the patterns.
     [[ "$untracked" =~ (^|/)(worklogs|\.workspaces|\.experience)/ ]] && continue
     diff_txt="$diff_txt
-$(git -C "$REPO" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | LC_ALL=C awk -v p="$untracked" '/^\+\+\+ b\//{print "+++ b/" p; next} {print}' || true)"
+$(git -C "$REPO" -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --no-index -U0 -- /dev/null "$untracked" 2>/dev/null | LC_ALL=C awk -v p="$untracked" '/^\+\+\+ b\//{print "+++ b/" p; next} {print}' || true)"
   done < <(cd "$REPO" && git ls-files -z --others --exclude-standard 2>/dev/null)
 fi
 

@@ -10,6 +10,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `hook-guard.sh`: scans what the same command is about to commit (`git add x && git commit`,
+  `add -f`/`-u`/pathspec files, `xargs git add`, `git commit <path>`) for secrets and CONFIRM G3,
+  including new files; an unfinished scan asks, leaves no process behind and stays inside the hook
+  timeout.
+- `mini-task.sh peers` no longer passes its entry to grep as options (duplicate entries);
+  `diff-hygiene.sh` reads non-ASCII file names.
 - `check-gates.sh`: only the `Touches UI?` line marks a UI ticket; a ticked `MATCH` claim no longer
   needs a Decision; JUnit skip detection counts testcases; the strict commit scan no longer flags
   `model.fit(` and uses `lib/secrets.sh`; bold/annotated `Sev` cells count as P0/P1.

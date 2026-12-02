@@ -100,7 +100,7 @@ _extract_git_info() {
           }
           if (e <= n) {
             segs[++sc] = "("; split_segs(substr(s, from, e - from)); segs[++sc] = ")"
-            seg = seg "x"; i = e; continue
+            seg = seg "$x"; i = e; continue
           }
         }
         if (!in_sq && c == "\\") { if (nxt != "\n") seg = seg c nxt; i++; continue }
@@ -132,7 +132,26 @@ _extract_git_info() {
       split_segs(code)
       segs[++sc] = ")"
     }
-    BEGIN { has_commit = 0; commit_c = ""; commit_all = 0; has_push = 0; push_c = "" }
+    # Record a path the commit will take from the worktree: kind T (tracked edits) or
+    # U (also untracked files), F (also ignored ones: add -f), the directory it is relative to, and the pathspec.
+    # Text the shell would expand cannot be known here, so it widens to the repo.
+    function spec(kind, dir, path,    rec) {
+      sub(/\)+$/, "", path)
+      if (path == "") return
+      if (path ~ /[$`]/) path = ":/"
+      rec = kind sprintf("%c", 31) dir sprintf("%c", 31) path sprintf("%c", 29)
+      if (!index(sprintf("%c", 29) specs, sprintf("%c", 29) rec)) specs = specs rec
+    }
+    # Redirection token: returns how many tokens it spans (0 when not one).
+    function redir(t) {
+      if (t !~ /^([0-9]*|&)[<>]/) return 0
+      return t ~ /^([0-9]*|&)[<>&|]+$/ ? 2 : 1
+    }
+    function git_dir(cdir) {
+      if (cdir == "") return wd
+      return (wd != "" && cdir !~ /^[\/~]/) ? wd "/" cdir : cdir
+    }
+    BEGIN { specs = ""; commit_specs = ""; has_commit = 0; commit_c = ""; commit_all = 0; has_push = 0; push_c = "" }
     { line[NR] = $0 }
     END {
       # Whole command at once (quotes span lines). Heredoc bodies are data, not
@@ -191,7 +210,7 @@ _extract_git_info() {
         }
         if (has_tok) { tc++; tok[tc] = cur }
 
-        j = 1
+        j = 1; from_stdin = 0
         while (j <= tc) {
           # Subshell / command-substitution openers: "(git", "x=$(git".
           sub(/^([A-Za-z_][A-Za-z0-9_]*=)?\$?\(+/, "", tok[j])
@@ -205,6 +224,7 @@ _extract_git_info() {
           # Wrappers that take their own flags before the real command.
           if (t == "env" || t == "xargs" || t == "exec" || t == "sudo") {
             j++
+            if (t == "xargs") from_stdin = 1
             # Which flags take a value depends on the wrapper.
             takes = (t == "env" ? "^-[uCS]$" : t == "sudo" ? "^-[ugChp]$" : t == "exec" ? "^-a$" : "^-[nPILsdE]$")
             while (j <= tc && tok[j] ~ /^-/) {
@@ -273,9 +293,32 @@ _extract_git_info() {
           }
           if (t ~ /^-/) { k++; continue }
           sub(/\)+$/, "", t)
-          if (t == "push" || t == "commit") {
-            if (cdir == "") cdir = wd
-            else if (wd != "" && cdir !~ /^[\/~]/) cdir = wd "/" cdir
+          if (t == "push" || t == "commit") cdir = git_dir(cdir)
+          # "git add x && git commit": the hook runs before the add, so remember its paths.
+          if (t == "add" || t == "stage") {
+            kind = "U"; npath = 0; dry = 0; wide = 0; opts = 1; force = 0; listed = from_stdin
+            for (q = k + 1; q <= tc; q++) {
+              a = tok[q]
+              if (redir(a)) { q += redir(a) - 1; continue }
+              if (opts && a == "--") { opts = 0; continue }
+              if (opts && a ~ /^-/) {
+                if (a == "--dry-run" || a ~ /^-[A-Za-z]*n/) dry = 1
+                if (a == "--force" || a ~ /^-[A-Za-z]*f/) force = 1
+                if (a == "--pathspec-from-file") { listed = 1; q++; continue }
+                if (a ~ /^--pathspec-from-file=/) listed = 1
+                if (a == "--update" || a == "--patch" || a ~ /^-[A-Za-z]*[up]/) kind = "T"
+                if (a == "--all" || a == "--update" || a ~ /^-[A-Za-z]*[Au]/) wide = 1
+                continue
+              }
+              path_of[++npath] = a
+            }
+            if (force && kind == "U") kind = "F"
+            if (!dry) {
+              # Paths read from a file or stdin are unknown here: take the whole repo.
+              if (listed) spec(kind, git_dir(cdir), ":/")
+              for (q = 1; q <= npath; q++) spec(kind, git_dir(cdir), path_of[q])
+              if (!npath && wide) spec(kind, git_dir(cdir), ":/")
+            }
           }
           if (t == "push") { has_push = 1; push_c = cdir; break }
           if (t == "commit") {
@@ -284,7 +327,11 @@ _extract_git_info() {
             # (-m "fix all", -F file, --author x) are skipped, `--` ends options.
             for (q = k + 1; q <= tc; q++) {
               a = tok[q]
-              if (a == "--") break
+              if (a == "--") { for (q++; q <= tc; q++) spec("T", cdir, tok[q]); break }
+              if (redir(a)) { q += redir(a) - 1; continue }
+              if (a == "--pathspec-from-file") { spec("T", cdir, ":/"); q++; continue }
+              if (a ~ /^--pathspec-from-file=/) { spec("T", cdir, ":/"); continue }
+              if (a == "--cleanup" || a == "--trailer") { q++; continue }
               if (a == "-m" || a == "-F" || a == "-C" || a == "-c" || a == "-t" || a == "--message" || a == "--file" || a == "--author" || a == "--date" || a == "--template" || a == "--fixup" || a == "--squash" || a == "--reuse-message" || a == "--reedit-message") { q++; continue }
               if (a == "--all") { commit_all = 1; continue }
               if (a ~ /^-[A-Za-z]+$/) {
@@ -293,15 +340,21 @@ _extract_git_info() {
                 for (r = 1; r <= length(cl); r++) {
                   ch = substr(cl, r, 1)
                   if (ch == "a") commit_all = 1
-                  if (ch ~ /[mFCct]/) break
+                  # A value-taking letter ends the cluster; the value is the next token
+                  # unless it is attached.
+                  if (ch ~ /[mFCct]/) { if (r == length(cl)) q++; break }
+                  if (ch ~ /[Su]/) break
                 }
+                continue
               }
+              if (a !~ /^-/ && a !~ /^\)+$/) spec("T", cdir, a)
             }
+            commit_specs = specs
           }
           break
         }
       }
-      if (has_commit || has_push) print has_commit "\t" commit_c "\t" commit_all "\t" has_push "\t" push_c
+      if (has_commit || has_push) print has_commit "\t" commit_c "\t" commit_all "\t" has_push "\t" push_c "\t" commit_specs
     }
   '
 }
@@ -322,8 +375,18 @@ if [[ "$DW_BIG" -eq 1 ]]; then
     big_dir="${big_dir%%$'\n'*}"; big_dir="${big_dir#*cd }"; big_dir="${big_dir#"${big_dir%%[! ]*}"}"
     big_dir="${big_dir#"$q"}"; big_dir="${big_dir%"$q"}"
   fi
+  big_specs=""
+  if LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]](add|stage)[[:space:]]' <<<"$payload"; then
+    big_kind=U
+    LC_ALL=C grep -qE '[[:space:]](add|stage)([[:space:]]+-[A-Za-z-]+)*[[:space:]]+(-[A-Za-z]*f[A-Za-z]*|--force)([[:space:]]|$)' <<<"$payload" && big_kind=F
+    big_specs="$big_kind"$'\x1f'"$big_dir"$'\x1f'":/"$'\x1d'
+  fi
+  # "git commit <path>": which paths is unknown here, so take every tracked edit.
+  if LC_ALL=C grep -qE 'git([^;&|"]|\\"){0,200}[[:space:]]commit[[:space:]]+(--[[:space:]]+)?[^-;&|"\\<>[:space:]]' <<<"$payload"; then
+    big_specs="${big_specs}T"$'\x1f'"$big_dir"$'\x1f'":/"$'\x1d'
+  fi
   info=""
-  [[ "$big_commit$big_push" == "00" ]] || info="$big_commit"$'\t'"$big_dir"$'\t0\t'"$big_push"$'\t'"$big_dir"
+  [[ "$big_commit$big_push" == "00" ]] || info="$big_commit"$'\t'"$big_dir"$'\t0\t'"$big_push"$'\t'"$big_dir"$'\t'"$big_specs"
 else
   info="$(_extract_git_info "$cmd" || true)"
 fi
@@ -334,7 +397,9 @@ has_commit="${info%%$'\t'*}"; rest="${info#*$'\t'}"
 commit_c="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
 commit_all="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
 has_push="${rest%%$'\t'*}"
-push_c="${rest#*$'\t'}"
+rest="${rest#*$'\t'}"
+push_c="${rest%%$'\t'*}"
+commit_specs="${rest#*$'\t'}"
 [[ "$has_commit" == "1" ]] || has_commit=0
 [[ "$commit_all" == "1" ]] || commit_all=0
 [[ "$has_push" == "1" ]] || has_push=0
@@ -355,6 +420,48 @@ _is_trivial_p2() {
   [[ -f "$wl/INDEX.md" ]] && \
     grep -qE '☑[[:space:]]*P2|\[[xX]\][[:space:]]*P2' "$wl/INDEX.md" 2>/dev/null && \
     dw_index_is_trivial "$wl/INDEX.md"
+}
+
+# Seconds a bounded step may take without the whole hook passing its 25s host timeout.
+_time_left() {
+  local left=$((22 - SECONDS))
+  [[ "$left" -lt "$1" ]] || left="$1"
+  [[ "$left" -gt 0 ]] || left=1
+  printf '%s' "$left"
+}
+
+# _spec_changes diff|names|new: what the recorded add/commit pathspecs would bring into
+# this commit beyond the index: tracked diff, all file names, or new files (NUL
+# separated). Names are repo-root relative. Subshell: it changes directory.
+_spec_changes() (
+  mode="$1" list="$commit_specs" here="$PWD"
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+  while [[ "$list" == *$'\x1d'* ]]; do
+    rec="${list%%$'\x1d'*}"; list="${list#*$'\x1d'}"
+    kind="${rec%%$'\x1f'*}"; rec="${rec#*$'\x1f'}"
+    dir="$(_dw_expand_tilde "${rec%%$'\x1f'*}")"; path="${rec#*$'\x1f'}"
+    cd "$base_pwd" || exit 0
+    [[ -n "$dir" ]] && { cd "$dir" 2>/dev/null || cd "$here"; }
+    # An add in some other repository does not feed this commit.
+    [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$top" ]] || continue
+    ignore=(--exclude-standard)
+    [[ "$kind" == "F" ]] && ignore=()
+    case "$mode" in
+      diff) git -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 -- "$path" 2>/dev/null || true ;;
+      names)
+        git -c core.quotePath=false diff --name-only -- "$path" 2>/dev/null || true
+        [[ "$kind" == "T" ]] || git -c core.quotePath=false ls-files --full-name -o ${ignore[@]+"${ignore[@]}"} -- "$path" 2>/dev/null || true ;;
+      new) [[ "$kind" == "T" ]] || git ls-files -z --full-name -o ${ignore[@]+"${ignore[@]}"} -- "$path" 2>/dev/null || true ;;
+    esac
+  done
+)
+
+# _scan_new <out>: names of new files holding a secret. grep reads them directly, so the
+# number of files needs no cap; the caller bounds the time.
+_scan_new() {
+  local top
+  top="$(git rev-parse --show-toplevel)" || return 0
+  _spec_changes new | { cd "$top" && LC_ALL=C xargs -0 grep -lsaE -e "$DW_SECRET_ERE" -- /dev/null; } >"$1" || true
 }
 
 if [[ "$has_push" -eq 1 ]]; then
@@ -388,10 +495,14 @@ if [[ "$has_commit" -eq 1 ]]; then
 
     # Secret scan runs for every lane (Trivial included). `commit -a/--all` also
     # commits tracked unstaged edits, so scan those too.
-    staged_diff="$(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0 2>/dev/null || true)"
+    staged_diff="$(git -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --cached -U0 2>/dev/null || true)"
     if [[ "$commit_all" == "1" ]]; then
       staged_diff="$staged_diff
-$(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/null || true)"
+$(git -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/null || true)"
+    fi
+    if [[ -n "$commit_specs" ]]; then
+      staged_diff="$staged_diff
+$(_spec_changes diff)"
     fi
     # Same carve-out as diff-hygiene.sh: in this plugin's own repo, the checker
     # sources, suites and fixtures quote the secret patterns on purpose.
@@ -402,7 +513,19 @@ $(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/n
         !skip { print }
       ')"
     fi
-    if [[ -n "$staged_diff" ]] && LC_ALL=C grep -aqE "$DW_SECRET_ERE" < <(LC_ALL=C sed -nE '/^\+\+\+ (a\/|b\/|\/dev\/null)/d; s/^\+//p' <<<"$staged_diff"); then
+    new_hits=""
+    if [[ -n "$commit_specs" ]]; then
+      hits_file="$(mktemp)"; scan_rc=0
+      dw_run_bounded "$(_time_left "${DEV_WORKFLOW_HOOK_SCAN_SECONDS:-8}")" _scan_new "$hits_file" || scan_rc=$?
+      new_hits="$(cat "$hits_file")"; rm -f "$hits_file"
+      if [[ -n "$repo_top" && "$(cd "$repo_top" && pwd -P)" == "$(cd "$PLUGIN_DIR" && pwd -P)" ]]; then
+        new_hits="$(grep -vE '(^|/)(bin/(check-gates|hook-guard|diff-hygiene)\.sh|bin/lib/secrets\.sh|tests/[^/]+\.sh|fixtures/.*)$' <<<"$new_hits" || true)"
+      fi
+      if [[ "$scan_rc" -eq 124 ]]; then
+        ask_out "dev-workflow: the new files this command adds for $ticket could not be scanned for secrets in time. Check them yourself, or confirm commit anyway."
+      fi
+    fi
+    if [[ -n "$new_hits" ]] || LC_ALL=C grep -aqE "$DW_SECRET_ERE" < <(LC_ALL=C sed -nE '/^\+\+\+ (a\/|b\/|\/dev\/null)/d; s/^\+//p' <<<"$staged_diff"); then
       ask_out "dev-workflow: Potential secret/private key detected in the diff being committed for $ticket. Remove/redact before committing, or confirm commit anyway."
     fi
 
@@ -434,7 +557,7 @@ $(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/n
         # check-gates owns the waiver rules (fields, expiry, PM note).
         if [[ "${open_p0p1:-0}" -gt 0 ]] && grep -qE '^[[:space:]]*-[[:space:]]*G7' "$worklog/INDEX.md" 2>/dev/null; then
           gates_out="$(mktemp)"
-          dw_run_bounded "${DEV_WORKFLOW_HOOK_GATE_SECONDS:-8}" bash -c '"$@" >"$0" 2>&1' "$gates_out" \
+          dw_run_bounded "$(_time_left "${DEV_WORKFLOW_HOOK_GATE_SECONDS:-8}")" bash -c '"$@" >"$0" 2>&1' "$gates_out" \
             "$SCRIPT_DIR/check-gates.sh" "$ticket" --project "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" --min G7 || true
           if grep -qE 'G7 WAIVED:.*OPEN' "$gates_out" && ! grep -qE 'G7 FAIL:.*OPEN' "$gates_out"; then
             open_p0p1=0
@@ -465,7 +588,7 @@ $(git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/n
           grep -qE "CONFIRM G3-PM:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null || g3_ok=0
         fi
         if [[ "$g3_ok" -eq 0 ]]; then
-          staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
+          staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; [[ -n "$commit_specs" ]] && _spec_changes names; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
           if [[ -n "$staged_code" ]]; then
             ask_out "dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
           fi
