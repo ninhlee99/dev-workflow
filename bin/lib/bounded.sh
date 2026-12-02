@@ -17,6 +17,7 @@ dw_run_bounded() {
   while kill -0 "$pid" 2>/dev/null; do
     if [[ "$ticks" -ge $((limit * 10)) ]]; then
       _dw_kill_tree "$pid"
+      wait "$pid" 2>/dev/null || true
       return 124
     fi
     sleep 0.1

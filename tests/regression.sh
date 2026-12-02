@@ -1868,6 +1868,10 @@ for ex in ':/!app.js' ':(top,exclude)app.js' ':(glob,exclude)app.js' ':(icase,ex
   r7_ask "R41 exclude spelling $ex does not hide a later add" "git add -A -- . '$ex' && git commit -m a && git add app.js && git commit -m b"
 done
 git -C "$R7/repo" checkout -q app.js
+for shape in "git add $many_paths ':!zz' && git commit -m x" "git add ':!zz'; $(printf 'git add f%s; ' $(seq 1 1500))git commit -m x"; do
+  SECONDS=0; out="$(r7_hook "$shape")"
+  [[ "$out" == *'"ask"'* && "$SECONDS" -lt 22 ]] && ok "R42 a slow pathspec list asks inside the hook timeout" || bad "R42 slow pathspec list: ${SECONDS}s ${out:0:60}"
+done
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"

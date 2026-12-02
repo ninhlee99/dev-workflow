@@ -441,7 +441,7 @@ _spec_changes() (
   # Git magic (exclude and friends) applies to its whole call and has many spellings:
   # never batch a list holding any, other than the plain ":/" added here.
   magic=0
-  LC_ALL=C grep $'\x1f:' < <(tr '\035' '\n' <<<"$list") | LC_ALL=C grep -qv $'\x1f:/$' && magic=1
+  LC_ALL=C grep -qE $'\x1f:($|[^/]|/.)' < <(tr '\035' '\n' <<<"$list") && magic=1
   next=""
   exec 3<<<"$list"
   IFS= read -r -d $'\x1d' next <&3 || next=""
@@ -471,6 +471,17 @@ _spec_changes() (
     esac
   done
 )
+
+# _spec_bounded <diff|names>: sets spec_out. git per path can be slow, and a hook that
+# times out lets the commit through, so give up in time and ask.
+_spec_to() { _spec_changes "$1" >"$2"; }
+_spec_bounded() {
+  local out rc=0
+  out="$(mktemp)"
+  dw_run_bounded "$(_time_left "${DEV_WORKFLOW_HOOK_SCAN_SECONDS:-8}")" _spec_to "$1" "$out" || rc=$?
+  spec_out="$(cat "$out")"; rm -f "$out"
+  [[ "$rc" -ne 124 ]] || ask_out "dev-workflow: what this command adds for $ticket could not be checked in time. Check it yourself, or confirm commit anyway."
+}
 
 # _scan_new <out>: names of new files holding a secret. grep reads them directly, so the
 # number of files needs no cap; the caller bounds the time.
@@ -517,8 +528,9 @@ if [[ "$has_commit" -eq 1 ]]; then
 $(git -c core.quotePath=false diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 2>/dev/null || true)"
     fi
     if [[ -n "$commit_specs" ]]; then
+      _spec_bounded diff
       staged_diff="$staged_diff
-$(_spec_changes diff)"
+$spec_out"
     fi
     # Same carve-out as diff-hygiene.sh: in this plugin's own repo, the checker
     # sources, suites and fixtures quote the secret patterns on purpose.
@@ -604,7 +616,9 @@ $(_spec_changes diff)"
           grep -qE "CONFIRM G3-PM:[[:space:]]*$ticket[[:space:]]+" "$worklog/INDEX.md" 2>/dev/null || g3_ok=0
         fi
         if [[ "$g3_ok" -eq 0 ]]; then
-          staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; [[ -n "$commit_specs" ]] && _spec_changes names; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
+          spec_out=""
+          [[ -z "$commit_specs" ]] || _spec_bounded names
+          staged_code="$({ git diff --cached --name-only 2>/dev/null; [[ "$commit_all" == "1" ]] && git diff --name-only 2>/dev/null; printf '%s\n' "$spec_out"; } | grep -vE '(^|/)(worklogs/|\.workspaces/|README|CHANGELOG|docs/|.*\.md$)' || true)"
           if [[ -n "$staged_code" ]]; then
             ask_out "dev-workflow: P0/P1 ticket $ticket has staged code before CONFIRM G3 is recorded. Run /dev-workflow:confirm $ticket first, or confirm commit anyway."
           fi
