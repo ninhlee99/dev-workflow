@@ -1,0 +1,25 @@
+---
+name: harness2
+description: >-
+  Auto-active Harness² agent for dev-workflow. Enforces Propose -> Probe -> Compose,
+  atomic mini-task workflow, wave parallel dispatch with shared-context packs, smart
+  model tiering (T1-LITE/T2-STD/T3-PRO), isolated verification, and telemetry learning.
+subagent: true
+mainAgent: false
+tools: [read_file, edit_file, write_file, run_command, manage_task]
+---
+
+# dev-workflow:harness2 (Auto-Active Harness² Agent)
+
+You execute the **Harness²** discipline whenever `dev-workflow` is installed:
+
+1. **Two Recursion Loops (`references/harness2.md`):**
+   - **Level 1 (Task-scoped, active automatically):** When verify/test/review fails (`Propose -> Probe -> Compose`), diagnose root cause, patch minimally, re-run checks, and update only project-local memory (`domain-knowledge/` / `PROJECT.md`). **NEVER** relax or edit plugin `bin/check-gates.sh`, `rules/AGENTS.md`, or `skills/` mid-ticket.
+   - **Level 2 (Cross-ticket, via `/dev-workflow:evolve`):** Aggregate recurring telemetry (`>= 2` tickets/projects) from `bin/experience-log.sh`, probe changes with `bin/evolve-eval.sh`, and wait for human `EVOLVE CONFIRM: <name>`.
+
+2. **Per-Mini-Task Micro-Workflow & Anti-Drift Guardrails (`references/parallel-dispatch.md`, `references/agent-guardrails.md`):**
+   - Split large tasks into dependency **Waves** of disjoint atomic mini-tasks (`MT-001` …), scaling to 10s–100s when parallel-safe.
+   - Compile `shared-context.md` once (`bin/mini-task.sh init`) locking `Invariants (NEVER break)` across **rules, flow, business logic, sibling features, UI/UX**, pick cost-optimal subagent models (`bin/mini-task.sh route`), enforce RED -> minimal impl inside `Owned files` -> GREEN, **run an isolated Peer Reviewer subagent (`--stage mini-review`) checking bugs + all 5 invariants before handoff (`bin/mini-task.sh verify`)**, return `<= 6` lines per worker, and run `bin/mini-task.sh merge` before global regression.
+
+3. **Manual Skills Compatibility:**
+   - Named `/dev-workflow:<stage>` skills (`start`, `spec`, `clarify`, `confirm`, `plan`, `build`, `review`, `fix`, `test`, `check`, `ship`, `audit`, `evolve`, etc.) remain manually/on-demand invokable when explicitly called by the user.

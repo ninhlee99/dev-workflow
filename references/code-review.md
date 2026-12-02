@@ -7,7 +7,7 @@ Goal: find **real defects in the diff**, not invent bugs from imagined framework
 
 1. **Diff-first.** Review only changed files + call sites they touch. Cite `path:line` (or hunk) for every finding.
 2. **Evidence over guess.** Do not invent syntax/API from “typical Rails/React”. If unsure how a helper works in *this* repo, open definition or mark `UNCLEAR` + ask — never force a finding.
-3. **Neutral reviewer.** Ignore author intent and “looks fine” vibes. Ask: what breaks for user, ops, security, or data if this ships?
+3. **Neutral reviewer (isolated context preferred).** When running inside a long `:build` session, delegate review to an isolated subagent / fresh context receiving only `02-spec.md`, `03-clarify-report.md`, `04-plan.md`, `05-impl-log.md`, `02b-security.md` (P0), and `git diff` so build assumptions do not blind the reviewer. Ignore author intent and “looks fine” vibes. Ask: what breaks for user, ops, security, or data if this ships?
 4. **No drive-by style.** Skip renames, preference nits, and speculative refactors unless they hide a P0/P1 defect.
 5. **Task-scoped.** Finding must relate to ticket AC / confirmed claims / touched contracts. Out-of-scope polish → note as `OUT_OF_SCOPE`, do not block G7 alone.
 6. **Follow the call chain in order when a finding needs context beyond the diff.** A changed line
@@ -43,9 +43,9 @@ Scan every changed path for these classes. Empty class → write `none` in that 
 
 - Happy path only; no empty / invalid / forbidden / not-found branch
 - Spec NEG/PERM/EDGE with no code or test path
-- Authz check missing on new endpoint/action
-- UI: no loading / error / empty state when Touches UI = Yes
-- API contract field added/removed without client or docs update
+- Authz check missing on new endpoint/action (including **IDOR / tenant scoping** on every `find`/lookup/mutation — never trust client owner/tenant ID)
+- UI: no loading / error / empty / disabled state, missing double-submit lock, or broken mobile/keyboard a11y when Touches UI = Yes
+- API contract field added/removed without client, schema, or docs update
 
 ### 3. Injection / unsafe input
 
@@ -66,10 +66,33 @@ Scan every changed path for these classes. Empty class → write `none` in that 
 
 ### 5. Other high-signal (still require evidence)
 
-- Race on create-if-missing without unique constraint
+- Race on create-if-missing without unique constraint; non-idempotent webhook/retry/double-submit
 - Timezone / date boundary wrong vs AC
 - Feature flag default wrong for prod
 - Secrets/PII logged or returned
+- **DB migration & zero-downtime safety:** `NOT NULL` without default/backfill, destructive column/table drop before code stops reading, missing concurrent index on large/FK queries, long table lock, **or external HTTP/email/queue I/O inside an open DB transaction**
+- **Performance & resource bounds:** unbounded list/query without limit/pagination, N+1 queries inside loops, missing request/job timeout, cache-key/invalidation mismatch, React/UI unnecessary re-render loops or uncleaned subscriptions/timers
+- **Frontend / Web / App:** async `useEffect`/stale-closure race, missing `AbortController`/cleanup/memory leak, SSR/hydration mismatch, missing error boundary, double-submit without pending lock, optimistic UI missing rollback on failure, or broken keyboard/a11y focus
+- **Test quality / mock fidelity:** test mocks out the behavior/unit under test, uses stale unverified FE/BE contract fixtures, tautological/assertion-free check (would still pass if impl deleted), `.only`/`.skip` left in diff, or tests private internals instead of observable contract
+
+### 6. Production traps (report under the closest class; `other` if none fits)
+
+- **Test-diff integrity:** run `bin/diff-hygiene.sh --range <base>..HEAD`. Any `skipped-test` FAIL,
+  net `removed-assertion`, or new `suppression` (`@ts-ignore`, `as any`, `eslint-disable`,
+  `rubocop:disable`, `# noqa`, `# type: ignore`) needs a written justification or is a P1 finding —
+  weakening a test or silencing the checker to get green is not a fix.
+- **Pagination / sort / scoping:** list query without `LIMIT` or a max page size; cursor/offset sort
+  without a unique tie-breaker (`id`); raw SQL / JOIN / aggregate that drops the default
+  `deleted_at IS NULL` or `tenant_id` scope the ORM normally adds.
+- **Money:** amounts in `float` / JS `Number` arithmetic instead of integer minor units or
+  `Decimal`; rounding at the wrong step; currency missing from the stored value.
+- **Time:** `startOfDay`/date comparisons in server UTC where the AC means the user's timezone; DST
+  gaps; "today" computed on the client and trusted by the server.
+- **Web auth & session (P1 too, not only P0):** IDOR, CSRF on state-changing routes, open redirect
+  from a `next`/`return_to` param, missing rate limit on login/OTP/reset, CORS `*` with credentials,
+  session/token not rotated on privilege change, cookies without `HttpOnly`/`Secure`/`SameSite`.
+- **Frontend lifecycle:** array `index` as React `key` on reorderable lists; async search/filter
+  without `AbortController` or a sequence guard (stale response wins).
 
 ## Finding format (write into `06-review-qa.md`)
 

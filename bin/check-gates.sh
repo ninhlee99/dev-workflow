@@ -6,6 +6,10 @@ set -euo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/resolve-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/resolve-paths.sh"
+# shellcheck source=lib/json.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/json.sh"
+# shellcheck source=lib/trivial.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/trivial.sh"
 resolve_plugin_dir || DEV_WORKFLOW_PLUGIN_DIR="$PLUGIN_DIR"
 PLUGIN_DIR="${DEV_WORKFLOW_PLUGIN_DIR:-$PLUGIN_DIR}"
 
@@ -50,6 +54,19 @@ need_gate() {
 
 p2_soft_gate() {
   local g="$1"
+  if [[ "${IS_TRIVIAL:-0}" -eq 1 && "$STRICT" -eq 0 && "$g" != "G0" ]]; then
+    return 0
+  fi
+  if [[ "${TICKET_TYPE:-}" == "Refactor" && "$RISK" != "P0" && "$STRICT" -eq 0 ]]; then
+    case "$g" in
+      G2|G3|G4|G5) return 0 ;;
+    esac
+  fi
+  if [[ "$g" == "AUDIT" && "$STRICT" -eq 0 ]]; then
+    if [[ "$RISK" == "P2" || "${IS_SMALL_P1:-0}" -eq 1 ]]; then
+      return 0
+    fi
+  fi
   [[ "$RISK" == "P2" && "$STRICT" -eq 0 && ( "$g" == "G2" || "$g" == "G3" || "$g" == "G4" || "$g" == "G5" || "$g" == "G7" ) ]]
 }
 
@@ -87,10 +104,9 @@ fi
 if [[ -n "$PROJECT_SLUG" ]]; then
   export DEV_WORKFLOW_PROJECT_SLUG="$PROJECT_SLUG"
 fi
-WORKLOG="$(resolve_worklog_dir "$TICKET" "${PROJECT_SLUG:-}" || true)"
-if [[ -z "${WORKLOG:-}" ]]; then
-  resolve_project_slug "${PROJECT_SLUG:-}" || true
-  WORKLOG="$(resolve_worklog_dir "$TICKET" "${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}" || true)"
+WORKLOG=""
+if resolve_worklog_vars "$TICKET" "${PROJECT_SLUG:-}"; then
+  WORKLOG="$DEV_WORKFLOW_WORKLOG_DIR"
 fi
 if [[ -z "${WORKLOG:-}" ]]; then
   echo "ERROR: worklog not found for ticket=$TICKET" >&2
@@ -123,30 +139,26 @@ file_ok() { [[ -f "$1" ]]; }
 detect_risk() {
   RISK="P1"
   local f
+  # P0 always wins across spec or INDEX
   for f in "$SPEC" "$INDEX"; do
     file_ok "$f" || continue
     if grep -qE '☑ P0|\[x\] P0|\[X\] P0' "$f" 2>/dev/null; then RISK="P0"; return; fi
   done
-  for f in "$SPEC" "$INDEX"; do
-    file_ok "$f" || continue
-    if grep -qE '☑ P2|\[x\] P2|\[X\] P2' "$f" 2>/dev/null; then RISK="P2"; return; fi
-  done
+  # Otherwise authoritative 02-spec.md takes precedence over potentially stale INDEX.md
   for f in "$SPEC" "$INDEX"; do
     file_ok "$f" || continue
     if grep -qE '☑ P1|\[x\] P1|\[X\] P1' "$f" 2>/dev/null; then RISK="P1"; return; fi
+    if grep -qE '☑ P2|\[x\] P2|\[X\] P2' "$f" 2>/dev/null; then RISK="P2"; return; fi
   done
 }
 
 table_val() {
   local file="$1" key="$2"
   local v
-  # Templates use two shapes for the same field name: a `| Field | Value |`
-  # pipe-table row (06b-test-evidence.md) and a `- **Field:** value` bold
-  # bullet line (05-impl-log.md). Try pipe-table first, then fall back to
-  # the bullet form — a template-conformant file in either shape must read.
   v="$(awk -F'|' -v k="$key" '
     tolower($0) ~ tolower(k) {
       v=$3
+      gsub(/`/, "", v)
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
       print v
       exit
@@ -154,12 +166,64 @@ table_val() {
   ' "$file" 2>/dev/null || true)"
   if [[ -z "$v" ]]; then
     v="$(grep -iE "^-[[:space:]]*\*\*[^*]*${key}[^*]*\*\*[[:space:]]*:?" "$file" 2>/dev/null | head -1 | \
-      sed -E 's/^-[[:space:]]*\*\*[^*]*\*\*[[:space:]]*:?[[:space:]]*//' || true)"
+      sed -E 's/^-[[:space:]]*\*\*[^*]*\*\*[[:space:]]*:?[[:space:]]*//; s/`//g; s/^[[:space:]]+//; s/[[:space:]]+$//' || true)"
   fi
   printf '%s' "$v"
 }
 
+_iso_to_days() {
+  local d="$1"
+  [[ "$d" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]}))
+  local m=$((10#${BASH_REMATCH[2]}))
+  local day=$((10#${BASH_REMATCH[3]}))
+  if [[ $m -le 2 ]]; then
+    y=$((y - 1))
+  fi
+  local era=$(( (y >= 0 ? y : y - 399) / 400 ))
+  local yoe=$(( y - era * 400 ))
+  local doy=$(( (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + day - 1 ))
+  local doe=$(( yoe * 365 + yoe / 4 - yoe / 100 + doy ))
+  echo $(( era * 146097 + doe - 719468 ))
+}
+
+TODAY_ISO="$(date +%Y-%m-%d)"
+TODAY_DAYS="$(_iso_to_days "$TODAY_ISO")"
+
+extract_ticket_type() {
+  local src="$1"
+  file_ok "$src" || return 0
+  awk '
+    /Type:/ {
+      if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Bug/) print "Bug"
+      if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*New feature/) print "New feature"
+      if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Spec change/) print "Spec change"
+      if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Requirement change/) print "Requirement change"
+      if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Refactor/) print "Refactor"
+    }
+  ' "$src" 2>/dev/null
+}
+
 detect_risk
+TICKET_TYPE=""
+if file_ok "$SPEC"; then
+  TICKET_TYPE="$(extract_ticket_type "$SPEC" | head -1 || true)"
+fi
+if [[ -z "$TICKET_TYPE" ]] && file_ok "$INDEX"; then
+  TICKET_TYPE="$(extract_ticket_type "$INDEX" | head -1 || true)"
+fi
+IS_TRIVIAL=0
+if [[ "$RISK" == "P2" ]] && dw_index_is_trivial "$INDEX"; then
+  IS_TRIVIAL=1
+fi
+IS_SMALL_P1=0
+if [[ "$RISK" == "P1" ]] && {
+  { file_ok "$INDEX" && grep -qiE '(☑|\[[xX]\])[[:space:]]*Small-P1|Small-P1:[[:space:]]*(yes|eligible)|^-[[:space:]]*Small-P1 audit exception eligible' "$INDEX" 2>/dev/null; } ||
+  { file_ok "$AUDIT" && grep -qiE '(☑|\[[xX]\])[[:space:]]*Small-P1|Small-P1:[[:space:]]*(yes|eligible)' "$AUDIT" 2>/dev/null; }
+}; then
+  IS_SMALL_P1=1
+fi
+
 REQUIRE_MACHINE=0
 if [[ "$STRICT" -eq 1 || "$RISK" == "P0" || "$RISK" == "P1" ]]; then
   REQUIRE_MACHINE=1
@@ -188,18 +252,39 @@ waived() {
     return 1
   fi
   for w in "${WAIVES[@]:-}"; do
-    if [[ "$w" == *"$gate"* ]]; then
-      local pipes
-      pipes="$(awk -F'|' '{print NF}' <<<"$w")"
-      if [[ "$pipes" -ge 4 ]]; then
-        if [[ "$w" =~ [Mm]oney|[Pp]ermission|[Ll]egacy|[Pp][Ii][Ii] ]]; then
-          if [[ ! "$w" =~ [Pp][Mm] ]]; then
-            continue
-          fi
-        fi
-        return 0
+    [[ -z "$w" ]] && continue
+    local parsed col1 col2 col3 col4 col5 nf
+    parsed="$(awk -F'|' '
+      {
+        for (i = 1; i <= NF; i++) {
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
+        }
+        sub(/^[[:space:]]*-[[:space:]]*/, "", $1)
+        printf "%d\034%s\034%s\034%s\034%s\034%s\n", NF, $1, $2, $3, $4, (NF >= 5 ? $5 : "")
+      }
+    ' <<<"$w")"
+    IFS=$'\034' read -r nf col1 col2 col3 col4 col5 <<<"$parsed"
+    [[ "${nf:-0}" -ge 4 ]] || continue
+    [[ "$col1" =~ ^${gate}([[:space:]/]|$) ]] || continue
+    ! placeholderish "$col2" || continue
+    ! placeholderish "$col3" || continue
+    ! placeholderish "$col4" || continue
+    if [[ "$col4" =~ ([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then
+      local exp_days
+      exp_days="$(_iso_to_days "${BASH_REMATCH[1]}" || echo "")"
+      if [[ -n "$exp_days" && "$exp_days" -lt "$TODAY_DAYS" ]]; then
+        warn "$gate WAIVE expired (${BASH_REMATCH[1]}): $col1"
+        continue
       fi
     fi
+    if [[ "$w" =~ [Mm]oney|[Pp]ermission|[Ll]egacy|[Pp][Ii][Ii] ]]; then
+      [[ "${nf:-0}" -ge 5 ]] || continue
+      ! placeholderish "$col5" || continue
+      if ! printf '%s' "$col5" | grep -qiE '(^|[^[:alnum:]])PM([^[:alnum:]]|$)'; then
+        continue
+      fi
+    fi
+    return 0
   done
   return 1
 }
@@ -253,36 +338,114 @@ verify_junit_file() {
     maybe_fail G8 "CI-native: junit/log path not found: $path"
     return
   fi
+  if [[ ! -s "$f" ]]; then
+    maybe_fail G8 "CI-native: junit/log file is empty: $f"
+    return
+  fi
   if grep -qE 'failures="[1-9][0-9]*"|errors="[1-9][0-9]*"|<failure|<error' "$f" 2>/dev/null; then
     maybe_fail G8 "CI-native: junit/log reports failures/errors: $f"
   fi
+  if grep -qE '<testsuite|<testsuites' "$f" 2>/dev/null; then
+    if ! grep -q '<testcase' "$f" 2>/dev/null && grep -qE 'tests="0"' "$f" 2>/dev/null; then
+      maybe_fail G8 "CI-native: junit reports tests=\"0\" (no executed tests): $f"
+    fi
+  fi
+}
+
+_collect_project_git_repos() {
+  local -a repos=()
+  local _rslug rpath top
+  if file_ok "$PROJECT_MD"; then
+    while IFS='|' read -r _rslug rpath; do
+      [[ -n "$rpath" ]] || continue
+      if git -C "$rpath" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        top="$(git -C "$rpath" rev-parse --show-toplevel 2>/dev/null || true)"
+        [[ -n "$top" ]] && repos+=("$top")
+      fi
+    done < <(_dw_list_project_repos "$PROJECT_MD")
+  fi
+  if [[ ${#repos[@]} -eq 0 ]] && git -C "$PROJECT_HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    top="$(git -C "$PROJECT_HOME" rev-parse --show-toplevel 2>/dev/null || true)"
+    [[ -n "$top" ]] && repos+=("$top")
+  fi
+  # In CI or portable workspaces where PROJECT.md holds a laptop path that doesn't
+  # exist on the runner, accept $PWD only when its repo name matches the project slug
+  # or a repo slug/basename declared in PROJECT.md.
+  if [[ ${#repos[@]} -eq 0 ]] && git -C "$PWD" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$top" ]]; then
+      local top_slug matched=0
+      top_slug="$(_dw_slugify "$(basename "$top")")"
+      if [[ "$top_slug" == "$PROJECT_SLUG" ]]; then
+        matched=1
+      elif file_ok "$PROJECT_MD"; then
+        while IFS='|' read -r _rslug rpath; do
+          if [[ "$(_dw_slugify "$_rslug")" == "$top_slug" || "$(_dw_slugify "$(basename "$rpath")")" == "$top_slug" ]]; then
+            matched=1
+            break
+          fi
+        done < <(_dw_list_project_repos "$PROJECT_MD")
+      fi
+      [[ $matched -eq 1 ]] && repos+=("$top")
+    fi
+  fi
+  if [[ ${#repos[@]} -gt 0 ]]; then
+    printf '%s\n' "${repos[@]}"
+  fi
+}
+
+_verify_repo_sha_and_clean() {
+  local gate="$1" sha="$2"
+  local -a repos=()
+  local repo head matched_repo="" first_head=""
+  while IFS= read -r repo; do
+    [[ -n "$repo" ]] && repos+=("$repo")
+  done < <(_collect_project_git_repos)
+
+  if [[ ${#repos[@]} -eq 0 ]]; then
+    warn "$gate: no git repo resolved for project=$PROJECT_SLUG — cannot verify SHA against HEAD"
+    return
+  fi
+
+  for repo in "${repos[@]}"; do
+    head="$(git -C "$repo" rev-parse HEAD 2>/dev/null || true)"
+    [[ -n "$head" ]] || continue
+    [[ -z "$first_head" ]] && first_head="$head"
+    if [[ "$head" == "$sha"* || "$sha" == "$head"* ]]; then
+      matched_repo="$repo"
+      break
+    fi
+  done
+
+  if [[ -n "$matched_repo" ]]; then
+    if [[ "$STRICT" -eq 1 && "$WORKLOG" != *"/fixtures/"* ]]; then
+      local check_repo dirty
+      for check_repo in "${repos[@]}"; do
+        dirty="$(git -C "$check_repo" status --porcelain -uall 2>/dev/null | grep -vE '^..[[:space:]]+(.*/)?(worklogs|\.workspaces|\.experience|hosts/antigravity)/' || true)"
+        if [[ -n "$dirty" ]]; then
+          maybe_fail "$gate" "CI-native: git working tree at $check_repo has uncommitted tracked changes (or untracked code) after Commit SHA $sha"
+        fi
+      done
+      local commit_diff
+      commit_diff="$(git -C "$matched_repo" show --format= -U0 "$sha" 2>/dev/null || true)"
+      if [[ -n "$commit_diff" ]] && printf '%s' "$commit_diff" | grep -qE '^\+([^+]|$)'; then
+        if printf '%s' "$commit_diff" | grep -qE '^\+.*((test|it|describe|context|suite)\.only\(|fit\(|fdescribe\(|binding\.pry|pdb\.set_trace|byebug|debugger;|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|github_pat_[A-Za-z0-9_]{20,}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|(sk|rk)_live_[0-9a-zA-Z]{24,}|-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----)'; then
+          maybe_fail "$gate" "CI-native: Commit SHA $sha introduces focused test (.only/fit), debugger, or secret/private key"
+        fi
+      fi
+    fi
+    return
+  fi
+
+  if [[ "$WORKLOG" == *"/fixtures/"* ]]; then
+    warn "$gate: fixture SHA $sha != HEAD ${first_head:0:12} (skipped hard fail)"
+    return
+  fi
+  maybe_fail "$gate" "CI-native: Commit SHA $sha does not match git HEAD ${first_head:0:12}…"
 }
 
 verify_sha_git() {
-  local sha="$1"
-  local head="" root=""
-  if git -C "$PROJECT_HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    root="$PROJECT_HOME"
-    head="$(git -C "$PROJECT_HOME" rev-parse HEAD 2>/dev/null || true)"
-  else
-    # No -C fallback to the invoking shell's cwd here on purpose: that repo
-    # is not necessarily related to PROJECT_HOME (workspace-based layout by
-    # design keeps them separate), so a bare `git rev-parse` would silently
-    # verify the SHA against whatever unrelated repo the caller happens to
-    # be sitting in — a false PASS or false FAIL that depends on invocation
-    # context invisible from the worklog itself.
-    warn "G8: PROJECT_HOME ($PROJECT_HOME) is not a git repo — cannot verify SHA against it"
-    return
-  fi
-  [[ -n "$head" ]] || return
-  if [[ "$head" == "$sha"* || "$sha" == "$head"* || "$head" == "${sha:0:7}"* ]]; then
-    return
-  fi
-  if [[ "$WORKLOG" == *"/fixtures/"* ]]; then
-    warn "G8: fixture SHA $sha != HEAD ${head:0:12} (skipped hard fail)"
-    return
-  fi
-  maybe_fail G8 "CI-native: Commit SHA $sha does not match git HEAD ${head:0:12}…"
+  _verify_repo_sha_and_clean G8 "$1"
 }
 
 # A length-only check ("must be >= N chars") passes any string that long,
@@ -319,14 +482,19 @@ low_signal_text() {
 # same rule the Canary % check already applies.
 low_signal_field() {
   local text="$1"
-  if echo "$text" | grep -qiE 'N/?A'; then
+  if printf '%s' "$text" | grep -qiE '(^|[^[:alnum:]])N/?A([^[:alnum:]]|$)'; then
     local reason
-    reason="$(python3 -c "
-import re,sys
-s=sys.argv[1]
-m=re.search(r'\bN/?A\b\s*[\(\[—:\-]*\s*(.*)', s, re.I)
-print((m.group(1) if m else '').strip(' )]*'))
-" "$text" 2>/dev/null || true)"
+    reason="$(printf '%s' "$text" | awk '
+      {
+        s = $0
+        if (match(tolower(s), /(^|[^[:alnum:]])n\/?a([^[:alnum:]]|$)/)) {
+          rest = substr(s, RSTART + RLENGTH)
+          sub(/^([[:space:]()[\]:-]|—)+/, "", rest)
+          sub(/[[:space:])\]*]+$/, "", rest)
+          print rest
+        }
+      }
+    ' 2>/dev/null || true)"
     if [[ ${#reason} -lt 10 ]]; then
       return 0
     fi
@@ -344,9 +512,21 @@ verify_ci_url() {
     return
   fi
   if command -v curl >/dev/null 2>&1; then
-    if ! curl -fsI --max-time 8 "$url" >/dev/null 2>&1; then
-      maybe_fail G8 "CI-native: CI URL not reachable: $url"
+    local http_code
+    http_code="$(curl -sI -L --max-time 8 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || echo "000")"
+    if [[ "$http_code" =~ ^[23][0-9][0-9]$ ]]; then
+      return
     fi
+    if [[ "$url" =~ ^https://github\.com/([^/]+/[^/]+)/actions/runs/([0-9]+) ]] && command -v gh >/dev/null 2>&1; then
+      if gh run view "${BASH_REMATCH[2]}" --repo "${BASH_REMATCH[1]}" >/dev/null 2>&1; then
+        return
+      fi
+    fi
+    if [[ "$http_code" == "401" || "$http_code" == "403" ]]; then
+      warn "G8: CI URL returned HTTP $http_code (auth required) — verify manually: $url"
+      return
+    fi
+    maybe_fail G8 "CI-native: CI URL not reachable (HTTP $http_code): $url"
   else
     warn "G8: curl missing — skip --verify-net"
   fi
@@ -370,7 +550,7 @@ if need_gate G0; then
     # template skeleton), counts as yes. Un-ticked "☐ yes" alone must not.
     needs_learning_line="$(grep -i 'Needs learning' "$DK_INDEX" | head -1 || true)"
     has_checkbox_glyph=0
-    if [[ -n "$needs_learning_line" ]] && echo "$needs_learning_line" | grep -qE '☐|☑'; then
+    if [[ -n "$needs_learning_line" ]] && echo "$needs_learning_line" | grep -qE '☐|☑|\[[[:space:]xX]\]'; then
       has_checkbox_glyph=1
     fi
     is_yes=0
@@ -424,16 +604,10 @@ if need_gate G0; then
       fi
     done
     if [[ -n "$newest_date" ]]; then
-      days_old=""
-      if days_old="$(python3 -c "
-import datetime,sys
-try:
-    d = datetime.date.fromisoformat(sys.argv[1])
-    print((datetime.date.today() - d).days)
-except Exception:
-    pass
-" "$newest_date" 2>/dev/null)"; then
-        if [[ -n "$days_old" && "$days_old" =~ ^[0-9]+$ && "$days_old" -gt 90 ]]; then
+      newest_days="$(_iso_to_days "$newest_date" || echo "")"
+      if [[ -n "$newest_days" ]]; then
+        days_old=$(( TODAY_DAYS - newest_days ))
+        if [[ "$days_old" -gt 90 ]]; then
           warn "G0: domain-knowledge last learning/coaching was $days_old days ago (>90) — confirm still accurate for this ticket"
         fi
       fi
@@ -445,18 +619,6 @@ fi
 if need_gate G1; then
   file_ok "$SPEC" || maybe_fail G1 "missing 02-spec.md"
   if file_ok "$SPEC"; then
-    extract_ticket_type() {
-      local src="$1"
-      awk '
-        /Type:/ {
-          if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Bug/) print "Bug"
-          if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*New feature/) print "New feature"
-          if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Spec change/) print "Spec change"
-          if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Requirement change/) print "Requirement change"
-          if ($0 ~ /(☑|\[x\]|\[X\])[[:space:]]*Refactor/) print "Refactor"
-        }
-      ' "$src" 2>/dev/null
-    }
     index_types="$(extract_ticket_type "$INDEX")"
     spec_types="$(extract_ticket_type "$SPEC")"
     index_type_count="$(printf '%s\n' "$index_types" | grep -cE '.' || true)"
@@ -466,19 +628,30 @@ if need_gate G1; then
     if [[ "$index_type_count" -eq 1 && "$spec_type_count" -eq 1 && "$index_types" != "$spec_types" ]]; then
       maybe_fail G1 "ticket Type mismatch: INDEX=$index_types 02-spec=$spec_types"
     fi
-    if [[ "$REQUIRE_MACHINE" -eq 1 ]]; then
-      grep -qiE '^##[[:space:]]+Requirement provenance' "$SPEC" || \
-        maybe_fail G1 "02-spec missing Requirement provenance"
-      grep -qE '\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|[[:space:]]*(OBSERVED|DOCUMENTED|INFERRED|UNVERIFIED|CONFLICTING)' "$SPEC" || \
-        maybe_fail G1 "02-spec has no requirement row with a truth label and provenance"
+    is_refactor_spec=0
+    if [[ "$spec_types" == "Refactor" ]]; then
+      is_refactor_spec=1
     fi
-    # Old check accepted "Given" appearing anywhere in the file (even inside
-    # unrelated prose) as proof the AC section exists. Require the actual
-    # heading — both the fixture's minimal schema and the full template use
-    # "## Scenario AC", so this is not a schema-specific tightening.
-    grep -qE '^##[[:space:]]*Scenario AC' "$SPEC" || maybe_fail G1 "02-spec missing '## Scenario AC' heading"
-    if ! grep -qE '\|[[:space:]]*AC-[0-9]+[[:space:]]*\|[[:space:]]*[^|[:space:]]+' "$SPEC"; then
-      maybe_fail G1 "no filled AC-xx row (Given empty / template only)"
+    if [[ "$is_refactor_spec" -eq 1 ]]; then
+      if ! grep -qiE 'no-behavior-change|no behavior change|behavior-preserving|no observable behavior' "$SPEC" 2>/dev/null && \
+         ! grep -qE '\|[[:space:]]*AC-[0-9]+[[:space:]]*\|[[:space:]]*[^|[:space:]]+' "$SPEC" 2>/dev/null; then
+        maybe_fail G1 "Refactor 02-spec must state no-behavior-change claim + test coverage (or Scenario AC)"
+      fi
+    else
+      if [[ "$REQUIRE_MACHINE" -eq 1 ]]; then
+        grep -qiE '^##[[:space:]]+Requirement provenance' "$SPEC" || \
+          maybe_fail G1 "02-spec missing Requirement provenance"
+        grep -qE '\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|[[:space:]]*(OBSERVED|DOCUMENTED|INFERRED|UNVERIFIED|CONFLICTING)' "$SPEC" || \
+          maybe_fail G1 "02-spec has no requirement row with a truth label and provenance"
+      fi
+      # Old check accepted "Given" appearing anywhere in the file (even inside
+      # unrelated prose) as proof the AC section exists. Require the actual
+      # heading — both the fixture's minimal schema and the full template use
+      # "## Scenario AC", so this is not a schema-specific tightening.
+      grep -qE '^##[[:space:]]*Scenario AC' "$SPEC" || maybe_fail G1 "02-spec missing '## Scenario AC' heading"
+      if ! grep -qE '\|[[:space:]]*AC-[0-9]+[[:space:]]*\|[[:space:]]*[^|[:space:]]+' "$SPEC"; then
+        maybe_fail G1 "no filled AC-xx row (Given empty / template only)"
+      fi
     fi
     if ! grep -qiE '☑ P[012]|\[x\] P[012]|\[X\] P[012]' "$SPEC" && \
        ! grep -qiE '☑ P[012]|\[x\] P[012]|\[X\] P[012]' "$INDEX" 2>/dev/null; then
@@ -499,15 +672,21 @@ if need_gate G1; then
     check_spec_section() {
       local heading="$1" id_prefix="$2" label="$3"
       if ! grep -qiE "^##[[:space:]]*$heading" "$SPEC"; then
-        warn "G1: 02-spec has no '$label' section — confirm this scope truly has none"
+        if [[ "$is_refactor_spec" -eq 0 ]]; then
+          if [[ "$RISK" != "P2" ]]; then
+            maybe_fail G1 "02-spec missing '$label' section (add rows or explicit N/A)"
+          else
+            warn "G1: 02-spec has no '$label' section — confirm this scope truly has none"
+          fi
+        fi
         return
       fi
       local filled
       filled="$(awk -v h="$heading" -v pfx="$id_prefix" -F'|' '
-        BEGIN { IGNORECASE = 1 }
-        $0 ~ ("^##[[:space:]]*" h) { in_sec = 1; next }
+        BEGIN { hl = tolower(h); pl = tolower(pfx) }
+        tolower($0) ~ ("^##[[:space:]]*" hl) { in_sec = 1; next }
         /^##[[:space:]]/ { in_sec = 0 }
-        in_sec && $0 ~ ("\\|[[:space:]]*" pfx "-[0-9]+[[:space:]]*\\|") {
+        in_sec && tolower($0) ~ ("\\|[[:space:]]*" pl "-[0-9]+[[:space:]]*\\|") {
           has_content = 0
           for (i = 3; i <= NF; i++) {
             c = $i
@@ -525,7 +704,7 @@ if need_gate G1; then
         }
         in_sec && tolower($0) ~ /n\/?a/ { print "na" }
       ' "$SPEC" 2>/dev/null || true)"
-      if ! printf '%s' "$filled" | grep -qE 'filled|na'; then
+      if [[ "$is_refactor_spec" -eq 0 ]] && ! printf '%s' "$filled" | grep -qE 'filled|na'; then
         maybe_fail G1 "'$label' section present but empty (no filled row, no explicit N/A)"
       fi
     }
@@ -616,7 +795,8 @@ if need_gate G2; then
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", decision)
         gsub(/☐|☑|\[x\]|\[X\]|\[ \]/, "", decision)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", decision)
-        if (decision == "" || tolower(decision) ~ /^n\/?a$/) print $0
+        dl = tolower(decision)
+        if (decision == "" || dl ~ /^(n\/?a|tbd|pending|\?|\.\.\.|…)$/ || decision ~ /^\[.*\]$/) print $0
       }
     ' "$CREPORT" 2>/dev/null || true)"
     unconfirmed_count="$(printf '%s\n' "$unconfirmed_claims" | grep -cE '.' || true)"
@@ -627,36 +807,36 @@ if need_gate G2; then
   fi
 fi
 
+_has_banned_ai_name() {
+  local prefix="$1" src="$2"
+  grep -qiE "${prefix}:[[:space:]]*$TICKET[[:space:]]+(AI|ChatGPT|Claude|Copilot|Cursor|Assistant|Bot|Gemini|Antigravity|Codex|GPT|LLM|Agent)([[:space:][:punct:]]|$)" "$src"
+}
+
 # --- G3 ---
 if need_gate G3; then
   file_ok "$INDEX" || maybe_fail G3 "missing INDEX.md (need CONFIRM G3:)"
   file_ok "$HCONFIRM" || maybe_fail G3 "missing 03b-human-confirm.md (anti-forge human confirm file)"
   confirm_ok_phrase() {
     local src="$1"
-    grep -qE "CONFIRM G3:[[:space:]]*$TICKET[[:space:]]+[A-Za-z0-9_. -]+[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$src"
-  }
-  banned_ai_name() {
-    local src="$1"
-    grep -qiE "CONFIRM G3(-PM)?:[[:space:]]*$TICKET[[:space:]]+(AI|ChatGPT|Claude|Copilot|Cursor|Assistant|Bot)\\b" "$src"
+    grep -qE "CONFIRM G3:[[:space:]]*$TICKET[[:space:]]+[^[:space:]].*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$src"
   }
   if file_ok "$INDEX"; then
     confirm_ok_phrase "$INDEX" || maybe_fail G3 "INDEX missing CONFIRM G3: $TICKET <name> <YYYY-MM-DD>"
-    banned_ai_name "$INDEX" && maybe_fail G3 "INDEX CONFIRM uses forbidden AI/tool name"
+    _has_banned_ai_name "CONFIRM G3(-PM)?" "$INDEX" && maybe_fail G3 "INDEX CONFIRM uses forbidden AI/tool name"
   fi
   if file_ok "$HCONFIRM"; then
     confirm_ok_phrase "$HCONFIRM" || maybe_fail G3 "03b-human-confirm.md missing CONFIRM G3 phrase"
-    banned_ai_name "$HCONFIRM" && maybe_fail G3 "03b-human-confirm CONFIRM uses forbidden AI/tool name"
+    _has_banned_ai_name "CONFIRM G3(-PM)?" "$HCONFIRM" && maybe_fail G3 "03b-human-confirm CONFIRM uses forbidden AI/tool name"
     grep -qiE 'Source:.*user-message' "$HCONFIRM" || maybe_fail G3 "03b-human-confirm must set Source: user-message"
     if [[ "$RISK" == "P0" ]]; then
-      grep -qE "CONFIRM G3-PM:[[:space:]]*$TICKET[[:space:]]+[A-Za-z0-9_. -]+[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$HCONFIRM" \
+      grep -qE "CONFIRM G3-PM:[[:space:]]*$TICKET[[:space:]]+[^[:space:]].*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$HCONFIRM" \
         || maybe_fail G3 "P0 requires CONFIRM G3-PM in 03b-human-confirm.md"
-      banned_ai_name "$HCONFIRM" && true
-      grep -qiE "CONFIRM G3-PM:[[:space:]]*$TICKET[[:space:]]+(AI|ChatGPT|Claude|Copilot|Cursor|Assistant|Bot)\\b" "$HCONFIRM" \
+      _has_banned_ai_name "CONFIRM G3-PM" "$HCONFIRM" \
         && maybe_fail G3 "CONFIRM G3-PM uses forbidden AI/tool name"
     fi
   fi
   if file_ok "$INDEX" && [[ "$RISK" == "P0" ]]; then
-    grep -qE "CONFIRM G3-PM:[[:space:]]*$TICKET[[:space:]]+[A-Za-z0-9_. -]+[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$INDEX" \
+    grep -qE "CONFIRM G3-PM:[[:space:]]*$TICKET[[:space:]]+[^[:space:]].*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$INDEX" \
       || maybe_fail G3 "P0 requires CONFIRM G3-PM on INDEX"
   fi
 fi
@@ -703,13 +883,32 @@ if need_gate G4; then
     if [[ "$REQUIRE_MACHINE" -eq 1 ]]; then
       grep -qiE '\|[^|]*(Command discovery|Discovery proof)[^|]*\|' "$PLAN" || \
         maybe_fail G4 "04-plan missing Command discovery proof column"
-      # The previous check anchored the keyword to the row's *last* |...|
-      # segment via a greedy `.*` — the template's own column layout puts a
-      # trailing Status column after Discovery proof, pushing a correctly
-      # placed keyword out of reach. Match the keyword anywhere on a numbered
-      # task row instead of pinning it to one column position.
-      grep -qE '\|[[:space:]]*[0-9]+[[:space:]]*\|.*(checked|dry-run|--list|existing command)' "$PLAN" || \
+      disc_gaps="$(awk -F'|' '
+        $0 ~ /^\|[[:space:]]*#[[:space:]]*\|/ {
+          for (i = 1; i <= NF; i++) {
+            h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+            if (hl ~ /command discovery|discovery proof/) disc_col = i
+          }
+          next
+        }
+        disc_col && /^\|[[:space:]]*[0-9]+[[:space:]]*\|/ {
+          rows++
+          d = $disc_col
+          gsub(/`/, "", d); gsub(/^[[:space:]]+|[[:space:]]+$/, "", d)
+          dl = tolower(d)
+          if (d == "" || d == "…" || d == "..." || dl ~ /unverified/) {
+            print "row missing verified discovery proof: " $0
+          } else if (dl !~ /(checked|dry-run|--list|existing command|verified|ok|pass)/) {
+            print "row discovery proof lacks verification signal: " $0
+          }
+        }
+        END {
+          if (disc_col && rows == 0) print "no task rows"
+        }
+      ' "$PLAN" 2>/dev/null || true)"
+      if [[ -n "$disc_gaps" ]]; then
         maybe_fail G4 "04-plan has no verified command discovery proof"
+      fi
     fi
   fi
 fi
@@ -729,7 +928,11 @@ if need_gate G5; then
     # "#|claim_id|Agent question|Dev answer|Status"), so read that column
     # specifically instead of the whole line.
     pure_open="$(awk -F'|' '
-      /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ && $0 !~ /^\|[[:space:]]*(ID|#)[[:space:]]*\|/ {
+      BEGIN { has_qa_hdr = 0; in_qa = 1 }
+      /^##[[:space:]]*Q&A/ { has_qa_hdr = 1; in_qa = 1; next }
+      has_qa_hdr && /^##[[:space:]]/ && !/^##[[:space:]]*Q&A/ { in_qa = 0 }
+      !has_qa_hdr && /^##[[:space:]]*(WAIVE|Open questions|G5)/ { in_qa = 0 }
+      in_qa && /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && $0 !~ /^\|[[:space:]]*(ID|#)[[:space:]]*\|/ {
         status = $(NF-1)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", status)
         # Status cell can be a single plain word ("OPEN"/"ANSWERED") or a
@@ -830,20 +1033,34 @@ if need_gate G6; then
     # --strict), matching G8's bar exactly.
     impl_sha="$(table_val "$IMPL" "Commit SHA")"
     if [[ "$REQUIRE_MACHINE" -eq 1 ]]; then
-      if placeholderish "$impl_sha" || [[ ! "$impl_sha" =~ [0-9a-fA-F]{7,} ]]; then
+      if placeholderish "$impl_sha" || [[ ! "$impl_sha" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
         maybe_fail G6 "machine evidence: 05-impl-log Commit SHA missing/invalid (required for P0/P1/--strict)"
       else
-        head=""
-        if git -C "$PROJECT_HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-          head="$(git -C "$PROJECT_HOME" rev-parse HEAD 2>/dev/null || true)"
+        _verify_repo_sha_and_clean G6 "$impl_sha"
+      fi
+      multi_shas="$(table_val "$IMPL" "Multi-repo SHAs")"
+      if ! placeholderish "$multi_shas" && [[ ! "$multi_shas" =~ ^\<repo-slug\> && ! "$multi_shas" =~ ^N/?A ]]; then
+        while IFS= read -r msha; do
+          [[ -n "$msha" ]] && _verify_repo_sha_and_clean G6 "$msha"
+        done < <(printf '%s\n' "$multi_shas" | grep -oE '[0-9a-fA-F]{7,40}' || true)
+      fi
+      if grep -qiE '^##[[:space:]]+Diff hygiene' "$IMPL"; then
+        hygiene_checked="$(awk '
+          /^##[[:space:]]+Diff hygiene/ { in_h = 1; next }
+          /^##[[:space:]]/ && in_h { in_h = 0 }
+          in_h && /(-[[:space:]]*\[[xX]\]|☑)/ { c++ }
+          END { print c + 0 }
+        ' "$IMPL" 2>/dev/null || echo 0)"
+        if [[ "${hygiene_checked:-0}" -eq 0 ]]; then
+          maybe_fail G6 "05-impl-log Diff hygiene & static checks has no checked items"
         fi
-        if [[ -n "$head" && "$WORKLOG" == *"/fixtures/"* ]]; then
-          warn "G6: fixture SHA $impl_sha != HEAD ${head:0:12} (skipped hard fail)"
-        elif [[ -n "$head" ]]; then
-          if [[ "$head" != "$impl_sha"* && "$impl_sha" != "$head"* ]]; then
-            maybe_fail G6 "05-impl-log Commit SHA $impl_sha does not match git HEAD ${head:0:12}…"
-          fi
-        fi
+      fi
+    fi
+  fi
+  if [[ -d "$WORKLOG/mini-tasks" ]] && find "$WORKLOG/mini-tasks" -maxdepth 1 -type f -name '*.md' | grep -q .; then
+    if [[ -x "$PLUGIN_DIR/bin/mini-task.sh" ]]; then
+      if ! "$PLUGIN_DIR/bin/mini-task.sh" verify-dir "$WORKLOG/mini-tasks" >/dev/null 2>&1; then
+        maybe_fail G6 "mini-tasks verification failed (incomplete checklist, missing RED/GREEN PASS, or wave file overlap)"
       fi
     fi
   fi
@@ -870,7 +1087,7 @@ if need_gate G7; then
     p0p1_result="$(awk -F'|' '
       /^##.*Code review findings/ { in_findings = 1; next }
       /^##[[:space:]]/ && !/Code review findings/ { in_findings = 0 }
-      in_findings && $0 ~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
+      in_findings && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
         for (i = 1; i <= NF; i++) {
           h = $i
           gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
@@ -881,13 +1098,14 @@ if need_gate G7; then
         header_seen = 1
         next
       }
-      in_findings && $0 ~ /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ {
+      in_findings && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
         if (!sev_col || !status_col) { data_row_seen = 1; next }
         sev = $sev_col; status = $status_col
+        gsub(/`/, "", sev); gsub(/`/, "", status)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", status)
         sev = tolower(sev); status = tolower(status)
-        if ((sev == "p0" || sev == "p1") && status == "open") print "OPEN\t" $0
+        if ((sev == "p0" || sev == "p1") && status !~ /^(fixed|skipped|deferred)$/) print "OPEN\t" $0
       }
       END {
         if (header_seen && !(sev_col && status_col) && data_row_seen) print "NOCOL\t(no Sev/Status-like columns found)"
@@ -902,14 +1120,77 @@ if need_gate G7; then
     if [[ -n "$open_p0p1" && "$open_p0p1_count" -gt 0 ]]; then
       maybe_fail G7 "$open_p0p1_count P0/P1 finding(s) still OPEN — run /dev-workflow:fix before G7 can PASS"
     fi
-    grep -qE 'AC evidence|How verified' "$REVIEW" || maybe_fail G7 "06-review-qa missing AC evidence / How verified"
-    empty_how="$(grep -E '\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|[[:space:]]*\|' "$REVIEW" 2>/dev/null | wc -l | tr -d ' ' || true)"
-    empty_how="${empty_how:-0}"
-    if [[ "${empty_how}" -gt 0 ]]; then
-      maybe_fail G7 "$empty_how AC evidence row(s) missing How verified"
+    if ! grep -qE 'AC evidence|How verified' "$REVIEW"; then
+      maybe_fail G7 "06-review-qa missing AC evidence / How verified"
+    else
+      ac_ev_result="$(awk -F'|' '
+        /^##.*(AC evidence|How verified)/ { in_ac = 1; next }
+        /^##[[:space:]]/ && in_ac { in_ac = 0 }
+        in_ac && $0 ~ /^\|/ && !header_seen && tolower($0) ~ /how verified/ {
+          for (i = 1; i <= NF; i++) {
+            h = $i
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
+            hl = tolower(h)
+            if (hl ~ /^id$/) id_col = i
+            if (hl ~ /how verified/) how_col = i
+            if (hl ~ /^by([[:space:]]|\(|$)/) by_col = i
+          }
+          header_seen = 1
+          next
+        }
+        in_ac && header_seen && $0 ~ /^\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|/ {
+          rows++
+          how = how_col ? $how_col : ""
+          byv = by_col ? $by_col : ""
+          gsub(/`/, "", how); gsub(/^[[:space:]]+|[[:space:]]+$/, "", how)
+          gsub(/`/, "", byv); gsub(/^[[:space:]]+|[[:space:]]+$/, "", byv)
+          if (how == "" || how == "…" || how == "..." || (by_col && (byv == "" || byv == "…" || byv == "..."))) {
+            gaps++
+          }
+        }
+        END {
+          if (header_seen && rows == 0) print "NOROWS"
+          if (gaps > 0) print "GAPS\t" gaps
+        }
+      ' "$REVIEW" 2>/dev/null || true)"
+      if printf '%s\n' "$ac_ev_result" | grep -q '^NOROWS'; then
+        maybe_fail G7 "06-review-qa AC evidence table has no AC/NEG/PERM/EDGE rows"
+      fi
+      if printf '%s\n' "$ac_ev_result" | grep -q '^GAPS'; then
+        gap_n="$(printf '%s\n' "$ac_ev_result" | awk -F'\t' '/^GAPS/{print $2; exit}')"
+        maybe_fail G7 "${gap_n:-1} AC evidence row(s) missing How verified or By"
+      fi
     fi
     if ui_ticket; then
-      grep -qE 'UI checklist|Happy' "$REVIEW" || maybe_fail G7 "UI ticket but UI checklist section missing"
+      if ! grep -qE 'UI checklist|Happy' "$REVIEW"; then
+        maybe_fail G7 "UI ticket but UI checklist section missing"
+      elif grep -qiE '^##[[:space:]]*UI checklist' "$REVIEW"; then
+        ui_check_stats="$(awk -F'|' '
+          /^##[[:space:]]*UI checklist/ { in_ui = 1; next }
+          /^##[[:space:]]/ && in_ui { in_ui = 0 }
+          in_ui && $0 ~ /^\|[[:space:]]*[Ss]tate[[:space:]]*\|/ {
+            for (i = 1; i <= NF; i++) {
+              h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
+              if (tolower(h) ~ /^verif/) vcol = i
+            }
+            next
+          }
+          in_ui && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && $0 !~ /^\|[[:space:]]*[Ss]tate[[:space:]]*\|/ {
+            v = vcol ? $vcol : $3
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+            if (v ~ /☑|\[[xX]\]|N\/?A/) verified++
+            else unverified++
+          }
+          END { print (verified + 0) "\t" (unverified + 0) }
+        ' "$REVIEW" 2>/dev/null || echo "0	0")"
+        ui_checked="${ui_check_stats%%$'\t'*}"
+        ui_unchecked="${ui_check_stats#*$'\t'}"
+        if [[ "${ui_checked:-0}" -eq 0 ]]; then
+          maybe_fail G7 "UI ticket but UI checklist has no verified rows"
+        elif [[ "${ui_unchecked:-0}" -gt 0 ]]; then
+          maybe_fail G7 "UI ticket has ${ui_unchecked} unchecked UI checklist row(s)"
+        fi
+      fi
     fi
     # The defect-class sweep (500/missing/injection/case/other) is the most
     # differentiated part of code-review.md — the taxonomy that actually
@@ -925,8 +1206,15 @@ if need_gate G7; then
       sweep_gaps="$(awk -F'|' '
         /^##.*Defect class sweep/ { in_sweep = 1; next }
         /^##[[:space:]]/ && !/Defect class sweep/ { in_sweep = 0 }
-        in_sweep && $0 ~ /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ && $0 !~ /^\|[[:space:]]*[Cc]lass[[:space:]]*\|/ {
-          verdict = $3
+        in_sweep && $0 ~ /^\|[[:space:]]*[Cc]lass[[:space:]]*\|/ {
+          for (i = 1; i <= NF; i++) {
+            h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
+            if (tolower(h) ~ /^hit/) hcol = i
+          }
+          next
+        }
+        in_sweep && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && $0 !~ /^\|[[:space:]]*[Cc]lass[[:space:]]*\|/ {
+          verdict = hcol ? $hcol : $3
           gsub(/^[[:space:]]+|[[:space:]]+$/, "", verdict)
           checked = (verdict ~ /☑[[:space:]]*(none|hit)/ || verdict ~ /\[x\][[:space:]]*(none|hit)/ || verdict ~ /\[X\][[:space:]]*(none|hit)/)
           if (!checked) print $0
@@ -952,11 +1240,26 @@ if need_gate G7; then
     triaged_ids="$(awk -F'|' '
       /^##.*Code review findings/ { in_findings = 1; next }
       /^##[[:space:]]/ && !/Code review findings/ { in_findings = 0 }
-      in_findings && $0 ~ /^\|/ && $0 !~ /^\|[[:space:]]*-+[[:space:]]*\|/ && $0 !~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
-        id = $2; status = $(NF-1)
+      in_findings && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+        for (i = 1; i <= NF; i++) {
+          h = $i
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
+          hl = tolower(h)
+          if (hl == "id") id_col = i
+          if (hl ~ /^sev(erity)?$/) sev_col = i
+          if (hl ~ /^(status|state)$/) status_col = i
+        }
+        next
+      }
+      in_findings && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+        ic = id_col ? id_col : 2
+        sc = status_col ? status_col : (NF - 1)
+        id = $ic; status = $sc; sev = sev_col ? $sev_col : ""
+        gsub(/`/, "", id); gsub(/`/, "", status); gsub(/`/, "", sev)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", status)
-        if (tolower(status) ~ /fixed|skipped|deferred/) print id
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", sev)
+        if (tolower(status) ~ /^(fixed|skipped|deferred)$/ && id != "") print id "\t" tolower(sev)
       }
     ' "$REVIEW" 2>/dev/null || true)"
     triaged_count="$(printf '%s\n' "$triaged_ids" | grep -cE '.' || true)"
@@ -966,12 +1269,133 @@ if need_gate G7; then
         maybe_fail G7 "$triaged_count finding(s) marked FIXED/SKIPPED/DEFERRED but 06c-fix-log.md missing — run /dev-workflow:fix"
       else
         missing_in_fixlog=0
-        while IFS= read -r fid; do
+        invalid_fixlog=0
+        p0_skip_unwaived=0
+        while IFS=$'\t' read -r fid fsev; do
           [[ -z "$fid" ]] && continue
-          grep -qE "\|[[:space:]]*${fid}[[:space:]]*\|" "$FIXLOG" 2>/dev/null || missing_in_fixlog=$((missing_in_fixlog + 1))
+          triage_row="$(awk -F'|' -v target="$fid" '
+            /^##[[:space:]]*Triage/ { in_t = 1; next }
+            /^##[[:space:]]/ && in_t { in_t = 0 }
+            in_t && $0 ~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
+              for (i = 1; i <= NF; i++) {
+                h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+                if (hl == "id") id_c = i
+                if (hl ~ /^decision/) dec_c = i
+                if (hl ~ /^why/) why_c = i
+              }
+              next
+            }
+            in_t && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+              ic = id_c ? id_c : 2
+              dc = dec_c ? dec_c : 6
+              wc = why_c ? why_c : 7
+              id = $ic
+              gsub(/`/, "", id); gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+              if (id == target) {
+                dec = $dc; why = $wc
+                gsub(/`/, "", dec); gsub(/^[[:space:]]+|[[:space:]]+$/, "", dec)
+                gsub(/`/, "", why); gsub(/^[[:space:]]+|[[:space:]]+$/, "", why)
+                print dec "\034" why
+                exit
+              }
+            }
+          ' "$FIXLOG" 2>/dev/null || true)"
+          if [[ -z "$triage_row" ]]; then
+            # fallback if minimal fix-log has ID row outside ## Triage — still validate Decision/Why/P0-SKIP
+            triage_row="$(awk -F'|' -v target="$fid" '
+              $0 ~ /^\|[[:space:]]*ID[[:space:]]*\|/ {
+                for (i = 1; i <= NF; i++) {
+                  h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+                  if (hl == "id") id_c = i
+                  if (hl ~ /^decision/) dec_c = i
+                  if (hl ~ /^why/) why_c = i
+                }
+                next
+              }
+              $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+                ic = id_c ? id_c : 2
+                dc = dec_c ? dec_c : 3
+                wc = why_c ? why_c : 4
+                id = $ic
+                gsub(/`/, "", id); gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+                if (id == target) {
+                  dec = $dc; why = $wc
+                  gsub(/`/, "", dec); gsub(/^[[:space:]]+|[[:space:]]+$/, "", dec)
+                  gsub(/`/, "", why); gsub(/^[[:space:]]+|[[:space:]]+$/, "", why)
+                  print dec "\034" why
+                  exit
+                }
+              }
+            ' "$FIXLOG" 2>/dev/null || true)"
+          fi
+          if [[ -z "$triage_row" ]]; then
+            missing_in_fixlog=$((missing_in_fixlog + 1))
+          else
+            fdec="${triage_row%%$'\034'*}"
+            fwhy="${triage_row#*$'\034'}"
+            if [[ ! "$fdec" =~ ^(FIX|SKIP|DEFER)$ ]] || placeholderish "$fwhy"; then
+              invalid_fixlog=$((invalid_fixlog + 1))
+            elif [[ "$fsev" == "p0" && "$fdec" == "SKIP" ]] && ! waived G7; then
+              p0_skip_unwaived=$((p0_skip_unwaived + 1))
+            elif [[ "$fdec" == "FIX" ]] && grep -qiE '^##[[:space:]]*Changes applied' "$FIXLOG"; then
+              fix_proof="$(awk -F'|' -v target="$fid" '
+                /^##[[:space:]]*Changes applied/ { in_c = 1; next }
+                /^##[[:space:]]/ && in_c { in_c = 0 }
+                in_c && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+                  for (i = 1; i <= NF; i++) {
+                    h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+                    if (hl == "id" || hl == "#") ic = i
+                    if (hl ~ /^files?/) fc = i
+                    if (hl ~ /what changed|change/) cc = i
+                    if (hl ~ /test|proof/) pc = i
+                  }
+                  next
+                }
+                in_c && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && tolower($0) !~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+                  id = $(ic ? ic : 2); files = $(fc ? fc : 3); chg = $(cc ? cc : 4); proof = $(pc ? pc : 5)
+                  gsub(/`/, "", id); gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", files)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", chg)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", proof)
+                  if (id == target && files != "" && chg != "" && proof != "" && \
+                      files !~ /^(\.\.\.|…|TBD|tbd)$/ && chg !~ /^(\.\.\.|…|TBD|tbd)$/ && proof !~ /^(\.\.\.|…|TBD|tbd)$/) { print "ok"; exit }
+                }
+              ' "$FIXLOG" 2>/dev/null || true)"
+              [[ "$fix_proof" == "ok" ]] || invalid_fixlog=$((invalid_fixlog + 1))
+            elif [[ "$fdec" == "DEFER" ]] && grep -qiE '^##[[:space:]]*Deferred' "$FIXLOG"; then
+              defer_ok="$(awk -F'|' -v target="$fid" '
+                /^##[[:space:]]*Deferred/ { in_d = 1; next }
+                /^##[[:space:]]/ && in_d { in_d = 0 }
+                in_d && tolower($0) ~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+                  for (i = 1; i <= NF; i++) {
+                    h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+                    if (hl == "id" || hl == "#") ic = i
+                    if (hl ~ /^owner/) oc = i
+                    if (hl ~ /follow-up|ticket/) tc = i
+                  }
+                  next
+                }
+                in_d && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && tolower($0) !~ /^\|[[:space:]]*(id|#)[[:space:]]*\|/ {
+                  id = $(ic ? ic : 2); owner = $(oc ? oc : 4); ticket = $(tc ? tc : 5)
+                  gsub(/`/, "", id); gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", owner)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", ticket)
+                  if (id == target && owner != "" && ticket != "" && \
+                      owner !~ /^(\.\.\.|…|TBD|tbd)$/ && ticket !~ /^(\.\.\.|…|TBD|tbd)$/) { print "ok"; exit }
+                }
+              ' "$FIXLOG" 2>/dev/null || true)"
+              [[ "$defer_ok" == "ok" ]] || invalid_fixlog=$((invalid_fixlog + 1))
+            fi
+          fi
         done <<< "$triaged_ids"
         if [[ "$missing_in_fixlog" -gt 0 ]]; then
           maybe_fail G7 "$missing_in_fixlog triaged finding(s) have no matching row in 06c-fix-log.md"
+        fi
+        if [[ "$invalid_fixlog" -gt 0 ]]; then
+          maybe_fail G7 "$invalid_fixlog row(s) in 06c-fix-log.md missing valid Decision (FIX/SKIP/DEFER) or Why"
+        fi
+        if [[ "$p0_skip_unwaived" -gt 0 ]]; then
+          maybe_fail G7 "$p0_skip_unwaived P0 finding(s) marked SKIP without PM waiver"
         fi
       fi
     fi
@@ -1004,7 +1428,7 @@ if need_gate G8; then
     if [[ -z "$junit" ]]; then junit="$(table_val "$TESTEV" "log path")"; fi
 
     if [[ "$REQUIRE_MACHINE" -eq 1 ]]; then
-      if placeholderish "$sha" || [[ ! "$sha" =~ [0-9a-fA-F]{7,} ]]; then
+      if placeholderish "$sha" || [[ ! "$sha" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
         maybe_fail G8 "machine evidence: Commit SHA missing/invalid"
       fi
       if placeholderish "$ci" && placeholderish "$junit"; then
@@ -1017,12 +1441,52 @@ if need_gate G8; then
       fi
       grep -qiE '^##[[:space:]]+Executed-command ledger' "$TESTEV" || \
         maybe_fail G8 "06b-test-evidence missing executed-command ledger"
-      grep -qE '^\|[^|]+\|[^|]+\|[^|]+\|[[:space:]]*0[[:space:]]*\|[^|]+\|[^|]+\|' "$TESTEV" || \
+      ledger_check="$(awk -F'|' '
+        /^##[[:space:]]+Executed-command ledger/ { in_led = 1; next }
+        /^##[[:space:]]/ && in_led { in_led = 0 }
+        in_led && $0 ~ /^\|/ && !hdr_seen && tolower($0) ~ /command/ && tolower($0) ~ /exit/ {
+          for (i = 1; i <= NF; i++) {
+            h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h); hl = tolower(h)
+            if (hl == "command") cmd_col = i
+            if (hl ~ /^exit/) exit_col = i
+          }
+          hdr_seen = 1
+          next
+        }
+        in_led && hdr_seen && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ {
+          cmd = cmd_col ? $cmd_col : $2
+          ex = exit_col ? $exit_col : $5
+          gsub(/`/, "", cmd); gsub(/^[[:space:]]+|[[:space:]]+$/, "", cmd)
+          gsub(/`/, "", ex); gsub(/^[[:space:]]+|[[:space:]]+$/, "", ex)
+          if (cmd == "" && ex == "") next
+          cmd_l = tolower(cmd)
+          if (cmd != "" && cmd_l !~ /^(\.\.\.|…|tbd|todo|n\/?a)$/ && cmd !~ /^\[.*\]$/ && ex == "0") ok_rows++
+          else bad_rows++
+        }
+        END { print (ok_rows + 0) "\t" (bad_rows + 0) }
+      ' "$TESTEV" 2>/dev/null || echo "0	0")"
+      ledger_ok="${ledger_check%%$'\t'*}"
+      ledger_bad="${ledger_check#*$'\t'}"
+      if [[ "${ledger_ok:-0}" -eq 0 ]]; then
         maybe_fail G8 "executed-command ledger has no successful concrete command row"
+      elif [[ "${ledger_bad:-0}" -gt 0 ]]; then
+        maybe_fail G8 "executed-command ledger has ${ledger_bad} row(s) with missing or nonzero exit code"
+      fi
       grep -qiE '^##[[:space:]]+Assertion evidence' "$TESTEV" || \
         maybe_fail G8 "06b-test-evidence missing assertion evidence"
-      grep -qE '^\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|[[:space:]]*[^|[:space:]]+' "$TESTEV" || \
+      assertion_ok="$(awk -F'|' '
+        /^##[[:space:]]+Assertion evidence/ { in_ae = 1; next }
+        /^##[[:space:]]/ && in_ae { in_ae = 0 }
+        in_ae && /^\|[[:space:]]*(AC|NEG|PERM|EDGE)-[0-9]+[[:space:]]*\|/ {
+          ev = $3
+          gsub(/`/, "", ev); gsub(/^[[:space:]]+|[[:space:]]+$/, "", ev)
+          if (ev != "" && ev !~ /^(\.\.\.|…|TBD|tbd)$/ && ev !~ /^\[.*\]$/) ok++
+        }
+        END { print ok + 0 }
+      ' "$TESTEV" 2>/dev/null || echo 0)"
+      if [[ "${assertion_ok:-0}" -eq 0 ]]; then
         maybe_fail G8 "assertion evidence has no concrete requirement mapping"
+      fi
     fi
 
     # CI-native verification
@@ -1040,13 +1504,41 @@ if need_gate G8; then
       fi
     fi
 
-    if ui_ticket || grep -qiE 'Touches UI\?.*☑ Yes|Touches UI\?.*\[x\] Yes' "$TESTEV"; then
-      if ! grep -qE '\|[[:space:]]*AC-[0-9]+[[:space:]]*\|[[:space:]]*[^|[:space:]]+' "$TESTEV"; then
+    if ui_ticket || grep -qiE 'Touches UI\?.*(☑|\[[xX]\])[[:space:]]*Yes' "$TESTEV"; then
+      ui_shot_paths="$(awk -F'|' '
+        /^##[[:space:]]*Screenshots/ { in_sc = 1; next }
+        /^##[[:space:]]/ && in_sc { in_sc = 0 }
+        in_sc && tolower($0) ~ /^\|[[:space:]]*ac \/ scenario/ {
+          for (i = 1; i <= NF; i++) {
+            h = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h)
+            if (tolower(h) ~ /file|url|path/) fcol = i
+          }
+          next
+        }
+        in_sc && $0 ~ /^\|/ && $0 !~ /^\|([[:space:]:-]+\|)+[[:space:]]*$/ && tolower($0) !~ /^\|[[:space:]]*ac \/ scenario/ {
+          f = fcol ? $fcol : $3
+          gsub(/`/, "", f); gsub(/^[[:space:]]+|[[:space:]]+$/, "", f)
+          if (f != "" && f != "…" && f != "..." && f !~ /^\[.*\]$/ && tolower(f) !~ /^n\/?a$/) print f
+        }
+      ' "$TESTEV" 2>/dev/null || true)"
+      ui_shots="$(printf '%s\n' "$ui_shot_paths" | grep -cE '.' || true)"
+      ui_shots="${ui_shots:-0}"
+      if [[ "${ui_shots:-0}" -eq 0 ]]; then
         if [[ "$STRICT" -eq 1 || "$RISK" == "P0" ]]; then
           maybe_fail G8 "UI ticket requires screenshot/recording path"
         else
           warn "G8: UI ticket but screenshot paths look empty"
         fi
+      elif [[ "$VERIFY_NATIVE" -eq 1 && "$WORKLOG" != *"/fixtures/"* ]]; then
+        while IFS= read -r shot; do
+          [[ -z "$shot" || "$shot" =~ ^https?:// ]] && continue
+          sf="$shot"
+          [[ -f "$sf" ]] || sf="$WORKLOG/$shot"
+          [[ -f "$sf" ]] || sf="$PROJECT_HOME/$shot"
+          if [[ ! -s "$sf" ]]; then
+            maybe_fail G8 "CI-native: screenshot/recording path missing or empty: $shot"
+          fi
+        done <<< "$ui_shot_paths"
       fi
     fi
     if [[ "$STRICT" -eq 1 || "$RISK" == "P0" ]]; then
@@ -1066,7 +1558,7 @@ if need_gate G9; then
     grep -qiE '## Ship safety|### Migration|### Feature flag|### Rollback' "$SHIP" \
       || maybe_fail G9 "07-ship missing Ship safety sections"
     rollback_line="$(grep -i 'Rollback steps' "$SHIP" | head -1 || true)"
-    rollback_val="$(echo "$rollback_line" | sed -E 's/.*:[[:space:]]*//;s/\*//g;s/^[[:space:]]+//;s/[[:space:]]+$//')"
+    rollback_val="$(echo "$rollback_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
     if ! field_nonempty "$SHIP" "Rollback steps" || low_signal_text "$rollback_val"; then
       if [[ "$RISK" != "P2" ]]; then
         maybe_fail G9 "Rollback steps empty/placeholder/low-signal"
@@ -1077,27 +1569,38 @@ if need_gate G9; then
     if [[ "$RISK" == "P0" || "$RISK" == "P1" ]]; then
       grep -qiE 'Has migration|Backward compatible|Migration' "$SHIP" || maybe_fail G9 "Migration section incomplete"
       grep -qiE 'Flag name|Feature flag|dark launch|N/A' "$SHIP" || maybe_fail G9 "Feature flag section incomplete"
+      has_mig=1
+      if grep -qiE 'Has migration\?\*{0,2}[[:space:]]*(☑|\[[xX]\])[[:space:]]*No' "$SHIP"; then has_mig=0; fi
+      has_flag=1
+      flag_line="$(grep -i 'Flag name' "$SHIP" | head -1 || true)"
+      flag_val="$(printf '%s' "$flag_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+      if [[ -n "$flag_val" ]] && printf '%s' "$flag_val" | grep -qiE '^N/?A([[:space:][:punct:]]|$)'; then has_flag=0; fi
       grep -qiE '### Canary|Canary %' "$SHIP" || maybe_fail G9 "Canary/soak section missing"
       canary_line="$(grep -i 'Canary %' "$SHIP" | head -1 || true)"
-      if [[ -z "$canary_line" ]] || [[ "$canary_line" =~ \.\.\.|… ]]; then
+      canary_val="$(echo "$canary_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+      if [[ -z "$canary_val" ]] || [[ "$canary_val" =~ \.\.\.|… ]]; then
         maybe_fail G9 "Canary % empty/placeholder"
-      elif low_signal_field "$canary_line"; then
+      elif [[ "$RISK" == "P1" && "$has_mig" -eq 0 && "$has_flag" -eq 0 ]] && printf '%s' "$canary_val" | grep -qiE '^Standard CI'; then
+        : # Standard CI rollout allowed for P1 without migration/flag
+      elif low_signal_field "$canary_val"; then
         maybe_fail G9 "Canary % empty/placeholder/low-signal (N/A needs a reason ≥10 chars, e.g. N/A (internal tool only))"
       fi
       soak_line="$(grep -i 'Soak time' "$SHIP" | head -1 || true)"
-      soak_val="$(echo "$soak_line" | sed -E 's/.*:[[:space:]]*//;s/\*//g;s/^[[:space:]]+//;s/[[:space:]]+$//')"
-      if ! field_nonempty "$SHIP" "Soak time" || low_signal_field "$soak_val"; then
+      soak_val="$(echo "$soak_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+      if [[ "$RISK" == "P1" && "$has_mig" -eq 0 && "$has_flag" -eq 0 ]] && printf '%s' "$soak_val" | grep -qiE '^Standard CI'; then
+        : # Standard CI soak preset allowed for P1 without migration/flag
+      elif ! field_nonempty "$SHIP" "Soak time" || low_signal_field "$soak_val"; then
         maybe_fail G9 "Soak time empty/placeholder/low-signal"
       fi
       oncall_line="$(grep -i 'on-call' "$SHIP" | head -1 || true)"
-      oncall_val="$(echo "$oncall_line" | sed -E 's/.*:[[:space:]]*//;s/\*//g;s/^[[:space:]]+//;s/[[:space:]]+$//')"
+      oncall_val="$(echo "$oncall_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
       if ! field_nonempty "$SHIP" "on-call" || low_signal_field "$oncall_val"; then
         maybe_fail G9 "Alert/owner on-call empty/placeholder/low-signal"
       fi
       grep -qiE 'SLO|error-budget|error budget' "$SHIP" || maybe_fail G9 "SLO/error-budget note missing"
       # dashboard / log query must be URL or long concrete query
       dash="$(grep -iE 'Dashboard or log query' "$SHIP" | head -1 || true)"
-      dash_val="$(echo "$dash" | sed -E 's/.*:[[:space:]]*//;s/\*//g;s/^[[:space:]]+//;s/[[:space:]]+$//')"
+      dash_val="$(echo "$dash" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
       if placeholderish "$dash_val" || [[ "$dash_val" =~ ^\.\.\.|… ]]; then
         maybe_fail G9 "Dashboard/log query empty"
       elif [[ ! "$dash_val" =~ ^https?:// ]] && ! echo "$dash_val" | grep -qiE 'N/?A' && [[ ${#dash_val} -lt 15 ]]; then
@@ -1138,23 +1641,61 @@ if need_gate AUDIT; then
   file_ok "$AUDIT" || maybe_fail AUDIT "missing 08-semantic-audit.md — run /dev-workflow:audit"
   if file_ok "$AUDIT"; then
     for pair in 1 2 3 4 5 6 7 8; do
-      if ! grep -qE "^#{2,3}[[:space:]]+C${pair}([[:space:]]|[[:punct:]])" "$AUDIT"; then
+      if ! grep -qE "^#{2,3}[[:space:]]+C${pair}([[:space:]]|[[:punct:]]|$)" "$AUDIT"; then
         maybe_fail AUDIT "missing required coherence pair C$pair"
         continue
       fi
-      pair_block="$(awk -v start="C$pair" -v next_pair="C$((pair + 1))" '
-        $0 ~ ("^#{2,3}[[:space:]]+" start "([[:space:]]|[[:punct:]])") { in_pair=1 }
-        $0 ~ ("^#{2,3}[[:space:]]+" next_pair "([[:space:]]|[[:punct:]])") { in_pair=0 }
+      pair_block="$(awk -v start="C$pair" '
+        $0 ~ ("^#{2,3}[[:space:]]+" start "([[:space:]]|[[:punct:]]|$)") { in_pair=1; next }
+        in_pair && /^#{2,3}[[:space:]]/ { in_pair=0 }
         in_pair { print }
       ' "$AUDIT")"
       if ! printf '%s\n' "$pair_block" | grep -qE '☑ COHERENT|\[x\] COHERENT|\[X\] COHERENT|☑ N/A|\[x\] N/A|\[X\] N/A'; then
         maybe_fail AUDIT "C$pair has no resolved COHERENT/N/A verdict"
       fi
-      quote_count="$(printf '%s\n' "$pair_block" | grep -oE '"[^"]{3,}"' | wc -l | tr -d ' ' || true)"
-      if [[ "${quote_count:-0}" -lt 2 ]]; then
-        maybe_fail AUDIT "C$pair requires two verbatim quoted evidence strings"
+      is_na_pair=0
+      if printf '%s\n' "$pair_block" | grep -qE '☑ N/A|\[x\] N/A|\[X\] N/A'; then
+        is_na_pair=1
+        case "$pair" in
+          1)
+            # N/A only when 03-clarify-report.md holds no decided claim row.
+            if file_ok "$CREPORT" && awk -F'|' '
+                 /^\|[[:space:]]*C-[0-9]+[[:space:]]*\|/ {
+                   d = $9; gsub(/^[[:space:]]+|[[:space:]]+$/, "", d)
+                   if (d != "" && d != "…" && d != "...") { found = 1; exit }
+                 }
+                 END { exit !found }' "$CREPORT" 2>/dev/null; then
+              maybe_fail AUDIT "C1 cannot be N/A when 03-clarify-report.md has decided claims"
+            fi
+            ;;
+          2) if file_ok "$PLAN"; then maybe_fail AUDIT "C2 cannot be N/A when 04-plan.md exists"; fi ;;
+          3) if file_ok "$IMPL"; then maybe_fail AUDIT "C3 cannot be N/A when 05-impl-log.md exists"; fi ;;
+          4) if file_ok "$REVIEW"; then maybe_fail AUDIT "C4 cannot be N/A when 06-review-qa.md exists"; fi ;;
+          5)
+            if file_ok "$SHIP" && grep -qiE 'Has migration\?\*{0,2}[[:space:]]*(☑|\[[xX]\])[[:space:]]*Yes' "$SHIP"; then
+              maybe_fail AUDIT "C5 cannot be N/A when 07-ship.md has Has migration? Yes"
+            fi
+            ;;
+          6)
+            if file_ok "$SHIP"; then
+              audit_flag_line="$(grep -i 'Flag name' "$SHIP" | head -1 || true)"
+              audit_flag_val="$(printf '%s' "$audit_flag_line" | sed -E 's/\*//g; s/^[^:]*:[[:space:]]*//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+              if [[ -n "$audit_flag_val" ]] && ! placeholderish "$audit_flag_val" && ! printf '%s' "$audit_flag_val" | grep -qiE '^N/?A([[:space:][:punct:]]|$)'; then
+                maybe_fail AUDIT "C6 cannot be N/A when 07-ship.md declares a feature flag ($audit_flag_val)"
+              fi
+            fi
+            ;;
+        esac
       fi
-      if ! printf '%s\n' "$pair_block" | grep -qiE 'REASON:\*{0,2}[[:space:]]*.{8,}'; then
+      if [[ "$is_na_pair" -eq 0 ]]; then
+        quote_count="$(printf '%s\n' "$pair_block" | grep -oE '"[^"]{3,}"' | wc -l | tr -d ' ' || true)"
+        if [[ "${quote_count:-0}" -lt 2 ]]; then
+          maybe_fail AUDIT "C$pair requires two verbatim quoted evidence strings"
+        fi
+      fi
+      reason_line="$(printf '%s\n' "$pair_block" | grep -iE 'REASON\*{0,2}:' | head -1 || true)"
+      reason_val="$(printf '%s' "$reason_line" | sed -E 's/.*[Rr][Ee][Aa][Ss][Oo][Nn]\*{0,2}:\*{0,2}[[:space:]]*//' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+      if [[ ${#reason_val} -lt 8 ]] || placeholderish "$reason_val" || low_signal_text "$reason_val"; then
         maybe_fail AUDIT "C$pair requires a non-placeholder REASON"
       fi
     done
@@ -1168,14 +1709,21 @@ if need_gate AUDIT; then
     grep -qE '☑ UNCLEAR|\[[xX]\] UNCLEAR' "$AUDIT" 2>/dev/null && \
       maybe_fail AUDIT "UNCLEAR pair(s) remain; human decision must resolve them before PASS"
     audit_confirm_ok() {
-      grep -qE "AUDIT CONFIRM:[[:space:]]*$TICKET[[:space:]]+[A-Za-z0-9_. -]+[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$AUDIT"
-    }
-    audit_banned_name() {
-      grep -qiE "AUDIT CONFIRM:[[:space:]]*$TICKET[[:space:]]+(AI|ChatGPT|Claude|Copilot|Cursor|Assistant|Bot)\\b" "$AUDIT"
+      grep -qE "AUDIT CONFIRM:[[:space:]]*$TICKET[[:space:]]+[^[:space:]].*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" "$AUDIT"
     }
     audit_confirm_ok || maybe_fail AUDIT "missing human AUDIT CONFIRM: $TICKET <name> <YYYY-MM-DD> in 08-semantic-audit.md"
-    audit_banned_name && maybe_fail AUDIT "AUDIT CONFIRM uses forbidden AI/tool name"
-    if ! grep -qE '☑ PASS|\[x\] PASS' "$AUDIT" 2>/dev/null; then
+    _has_banned_ai_name "AUDIT CONFIRM" "$AUDIT" && maybe_fail AUDIT "AUDIT CONFIRM uses forbidden AI/tool name"
+    audit_result_pass="$(awk '
+      /^##[[:space:]]*Result/ { has_res=1; in_res=1; next }
+      /^##[[:space:]]/ && in_res { in_res=0 }
+      in_res && /(☑|\[[xX]\])[[:space:]]*PASS/ { res_pass=1 }
+      !has_res && /^(☑|\[[xX]\])[[:space:]]*PASS/ { bare_pass=1 }
+      END {
+        if (has_res) print (res_pass ? 1 : 0)
+        else print (bare_pass ? 1 : 0)
+      }
+    ' "$AUDIT" 2>/dev/null || echo 0)"
+    if [[ "${audit_result_pass:-0}" -ne 1 ]]; then
       maybe_fail AUDIT "Result not marked PASS in 08-semantic-audit.md"
     fi
   fi
@@ -1184,26 +1732,55 @@ fi
 file_ok "$INDEX" || warn "missing worklog INDEX.md"
 echo "risk=$RISK machine_required=$REQUIRE_MACHINE verify_native=$VERIFY_NATIVE verify_net=$VERIFY_NET" >&2
 
+_record_gate_telemetry() {
+  [[ "${DEV_WORKFLOW_TELEMETRY:-1}" == "1" ]] || return 0
+  [[ "${#FAILS[@]}" -gt 0 ]] || return 0
+  [[ "$WORKLOG" == *"/fixtures/"* ]] && return 0
+  [[ -x "$PLUGIN_DIR/bin/experience-log.sh" ]] || return 0
+  local first_fail="${FAILS[0]}"
+  local pat="${first_fail%%:*}"
+  pat="$(printf '%s' "$pat" | tr ' ' '-' | tr '[:upper:]' '[:lower:]')"
+  local exp_dir="${DEV_WORKFLOW_EXPERIENCE_DIR:-${DEV_WORKFLOW_WORKSPACES_ROOT_RESOLVED:-$HOME/.workspaces}/.experience}"
+  DEV_WORKFLOW_EXPERIENCE_DIR="$exp_dir" "$PLUGIN_DIR/bin/experience-log.sh" record \
+    --kind "gate_fail" \
+    --project "$PROJECT_SLUG" \
+    --ticket "$TICKET" \
+    --pattern "${pat:-gate-fail}" \
+    --gap "$first_fail" \
+    --evidence "$WORKLOG" >/dev/null 2>&1 || true
+}
+
 if [[ "$JSON" -eq 1 ]]; then
-  python3 - <<PY
-import json
-print(json.dumps({
-  "ticket": "$TICKET",
-  "project": "$PROJECT_SLUG",
-  "worklog": "$WORKLOG",
-  "min_gate": "$MIN_GATE",
-  "risk": "$RISK",
-  "strict": bool($STRICT),
-  "verify_native": bool($VERIFY_NATIVE),
-  "verify_net": bool($VERIFY_NET),
-  "machine_required": bool($REQUIRE_MACHINE),
-  "fails": $(printf '%s\n' "${FAILS[@]:-}" | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))'),
-  "warns": $(printf '%s\n' "${WARNS[@]:-}" | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))'),
-  "fail_count": ${#FAILS[@]},
-  "warn_count": ${#WARNS[@]},
-  "ok": $([[ ${#FAILS[@]} -eq 0 ]] && echo True || echo False),
-}, indent=2))
-PY
+  fails_json="[]"
+  if [[ ${#FAILS[@]} -gt 0 ]]; then
+    fails_json="$(_dw_json_array "${FAILS[@]}")"
+  fi
+  warns_json="[]"
+  if [[ ${#WARNS[@]} -gt 0 ]]; then
+    warns_json="$(_dw_json_array "${WARNS[@]}")"
+  fi
+  b_strict="false"; [[ "$STRICT" -eq 1 ]] && b_strict="true"
+  b_vn="false"; [[ "$VERIFY_NATIVE" -eq 1 ]] && b_vn="true"
+  b_vnet="false"; [[ "$VERIFY_NET" -eq 1 ]] && b_vnet="true"
+  b_mr="false"; [[ "$REQUIRE_MACHINE" -eq 1 ]] && b_mr="true"
+  b_ok="false"; [[ ${#FAILS[@]} -eq 0 ]] && b_ok="true"
+  printf '{\n'
+  printf '  "ticket": %s,\n' "$(_dw_json_escape "$TICKET")"
+  printf '  "project": %s,\n' "$(_dw_json_escape "$PROJECT_SLUG")"
+  printf '  "worklog": %s,\n' "$(_dw_json_escape "$WORKLOG")"
+  printf '  "min_gate": %s,\n' "$(_dw_json_escape "$MIN_GATE")"
+  printf '  "risk": %s,\n' "$(_dw_json_escape "$RISK")"
+  printf '  "strict": %s,\n' "$b_strict"
+  printf '  "verify_native": %s,\n' "$b_vn"
+  printf '  "verify_net": %s,\n' "$b_vnet"
+  printf '  "machine_required": %s,\n' "$b_mr"
+  printf '  "fails": %s,\n' "$fails_json"
+  printf '  "warns": %s,\n' "$warns_json"
+  printf '  "fail_count": %d,\n' "${#FAILS[@]}"
+  printf '  "warn_count": %d,\n' "${#WARNS[@]}"
+  printf '  "ok": %s\n' "$b_ok"
+  printf '}\n'
+  _record_gate_telemetry
 else
   echo "check-gates: ticket=$TICKET project=$PROJECT_SLUG min=$MIN_GATE risk=$RISK strict=$STRICT"
   echo "worklog: $WORKLOG"
@@ -1215,6 +1792,7 @@ else
     echo "FAILURES:"
     printf '  - %s\n' "${FAILS[@]}"
     echo "RESULT: FAIL (${#FAILS[@]} issue(s))"
+    _record_gate_telemetry
     exit 1
   fi
   echo "RESULT: PASS"

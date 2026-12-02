@@ -36,10 +36,13 @@ echo "project=${SLUG} home=${HOME_P} root=${ROOT}"
 if [[ ! -f "${HOME_P}/PROJECT.md" ]]; then
   fail W1 "missing PROJECT.md"
 else
-  if grep -qE 'Slug:|\*\*Slug:\*\*' "${HOME_P}/PROJECT.md"; then
-    pass W1 "PROJECT.md present"
-  else
+  slug_line="$(grep -E 'Slug:|\*\*Slug:\*\*' "${HOME_P}/PROJECT.md" | head -1 || true)"
+  if [[ -z "$slug_line" ]]; then
     fail W1 "PROJECT.md missing Slug field"
+  elif [[ "$slug_line" == *"[project-slug]"* || "$slug_line" == *"..."* || "$slug_line" == *"…"* ]]; then
+    fail W1 "PROJECT.md Slug field is still a placeholder"
+  else
+    pass W1 "PROJECT.md present"
   fi
 fi
 

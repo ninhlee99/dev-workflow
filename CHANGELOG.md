@@ -8,8 +8,124 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Duplicate slash commands: removed the plugin `commands/` dir (it surfaced every stage as
+  `dev-workflow:dev-workflow:<stage>`). `install.sh` now generates only the bare `/dev-workflow`
+  alias for Claude (stages come from plugin skills) and per-stage commands for Cursor, and
+  deletes stale `dev-workflow:*.md` user commands.
+- `mini-task.sh verify`: a leading `no OPEN ...` no longer skips the per-clause check
+  (`no OPEN P0; P1 remains open` now fails); `verify-dir` flags directory/file overlap in a wave.
+- `hook-guard.sh`: `-a/--all` is parsed from the real `git commit` segment; `commit -a` also
+  checks unstaged code for CONFIRM G3; secret scan skips checker sources/fixtures in this repo.
+- `hook-stop.sh`: tracked worklog edits no longer count as dirty code.
+
+### Added
+
+- **Harness² self-improvement loop (`:evolve`):** added Level-1 (`Propose → Probe → Compose`,
+  project-only mid-ticket) and Level-2 (`/dev-workflow:evolve` + `references/harness2.md`)
+  evolution across 19 stages.
+- Added pure-Bash `bin/experience-log.sh` (telemetry JSONL + `budget --strict` context guard),
+  `bin/evolve-eval.sh` (deterministic eval gate), `bin/mini-task.sh` (wave model routing, atomic
+  mini-task checklist/evidence verification, and worklog merge), and `bin/lib/json.sh`.
+- Added parallel mini-task wave dispatch (`references/parallel-dispatch.md`), cost-optimal host
+  model routing (`references/model-routing.md`), 5-pillar per-agent/per-task/mini-task
+  anti-drift rules (`references/agent-guardrails.md`), and token-sharing templates
+  (`templates/shared-context.md`, `templates/mini-task-packet.md`).
+- Added `agents/harness2.md`, `rules/AGENTS.md`, and `hooks.json` (`bin/hook-session.sh`
+  `SessionStart` auto-activation, `bin/hook-guard.sh`, `bin/hook-stop.sh`).
+
+### Fixed
+
+- **Claude Code hooks were silent no-ops (behavior change):** `hook-guard.sh` now answers Claude Code
+  with `hookSpecificOutput.permissionDecision: "ask"` (top-level `decision: "ask"` is ignored there)
+  and passes through with `{}` (never `allow`, which would auto-approve every Bash call);
+  `hook-stop.sh` uses `decision: "block"`. Claude Code users now see the commit/push prompts and
+  one Stop reminder that were already documented. Antigravity output is unchanged.
+- `hook-guard.sh` secret scan now also runs on Trivial tickets and covers `commit -a`; secret
+  patterns live in one place (`bin/lib/secrets.sh`) shared with `diff-hygiene.sh`.
+- `diff-hygiene.sh`: `model.fit(` / `benefit(` no longer fail as focused tests; the checker-source
+  exemption applies only to the plugin repo (a user `tests/install.sh` is secret-scanned); default
+  mode also scans untracked files (worklog notes excluded).
+- `evolve-eval.sh` syntax-checked only `install.sh` (`bash -n a b` parses `a`); now checks each file.
+- `mini-task.sh verify`: `valid` in the Test matrix is word-bounded (`invalid` no longer counts);
+  `route` detects Claude Code via `CLAUDE_CODE_CHILD_SESSION` / `CLAUDE_CODE_ENTRYPOINT`.
+- `hook-session.sh` (behavior change) now activates only in repos of a dev-workflow project (PROJECT.md
+  Repos table, `.dev-workflow.json`, or inside a workspaces root); `DEV_WORKFLOW_HARNESS_ALWAYS=1`
+  restores always-on. The telemetry nudge reads `summary --json`.
+- `.active-ticket` now records the branch (`branch: <name>`); hooks fall back to it only on that branch,
+  and a legacy file never applies on `main`/`master`/`develop`/`trunk`.
+- `mini-task.sh`: codex/cursor tiers resolve to `inherit` instead of invented model ids (set
+  `DEV_WORKFLOW_MODEL_T1..T3`); Test matrix rejects status words (`edge: TODO`, `invalid=1 failed`)
+  but no longer prose like "rejects failed login"; optional `Builder agent` must differ from
+  `Reviewer agent`; packets under a P0/P1 worklog require a real Negative control (not N/A).
+- `hook-guard.sh` checks `-a/--all` only in the `git commit` segment; `experience-log.sh budget --strict`
+  now fails over-budget references instead of only warning.
+- Trivial-lane detection is now one shared helper (`bin/lib/trivial.sh`) used by `check-gates.sh`,
+  `hook-guard.sh`, and `hook-stop.sh`. It accepts only the canonical
+  `Trivial: …, duplicate-scan clean, Risk=P2` line. Bold, `no`, `TBD` and placeholder values no
+  longer turn G1–AUDIT into warnings.
+- `hook-guard.sh` re-splits `bash -c "…"` bodies on `&&`/`;`/`|`, so `git add . && git push` inside
+  `bash -c` is no longer missed.
+- `check-gates.sh`: assertion evidence is read only from `## Assertion evidence`; placeholder ledger
+  commands and fix-log rows (`…`/`TBD`) are rejected; `Commit SHA` must be a bare 7–40 hex token;
+  findings tables accept `id`/`#` headers; `Flag name / N/A:` is parsed by value, not by label;
+  AUDIT refuses N/A for C1–C6 when the matching artifact (clarify decisions, plan, impl-log, review,
+  migration, feature flag) exists.
+- `mini-task.sh`: GREEN result must read as passing (`broken`, `10 failed`, `not ok` are rejected);
+  `dag-check` stops at the next section; `merge` replaces a stale slice and coverage row on re-merge;
+  `verify-dir` still reports ownership conflicts from packets that fail.
+- `experience-log.sh summary --min-tickets N` counts distinct tickets or projects. The SessionStart
+  `:evolve` nudge, `:status` and `:evolve` now use it instead of raw event counts.
+- `worklog-init.sh` normalizes `--type` (case-insensitive) and rejects invalid `--type`, `--risk`
+  and `--ui` values.
+- `:build` no longer invokes `:plan` on a Trivial ticket; `:start` follows `mini-task.sh route`
+  output instead of restating thresholds, and passes `04-plan.md`, `05-impl-log.md`, and
+  `02b-security.md` (P0) to the isolated `:review`.
+- `references/risk.md` Trivial threshold note now says `≤ 15 lines`, matching the rule above it.
+- `bin/diff-hygiene.sh` no longer skips every path containing `tests/`, which hid `.only` and secrets
+  in a project's own test directories; only the plugin's own checker sources are exempt.
+- `hook-guard.sh` reads review findings tables with `id`/`#` headers in any case.
+
 ### Changed
 
+- **Production guards (Priority 3):**
+  - `bin/diff-hygiene.sh` checks test integrity. Newly skipped tests (`.skip`, `xit`,
+    `@pytest.mark.skip`, …) fail. New type/lint suppressions (`@ts-ignore`, `as any`,
+    `eslint-disable`, `rubocop:disable`, `# noqa`, …) and net removed assertions in test files warn,
+    or fail with `--strict`. Markdown files are not scanned for these.
+  - `:review` / `references/code-review.md` adds a production-trap class: test-diff integrity,
+    pagination tie-breakers and soft-delete/tenant scope, money as float, timezone/DST, P1 web auth
+    and session (CSRF, open redirect, rate limit, CORS, cookie flags), and React keys/abort.
+  - `:spec` requires legacy-row behaviour, cache/index invalidation, and a concrete contract example
+    for DB/API work. `02b-security.md` now carries the built-in OWASP baseline as a table.
+  - `:plan` adds an environment preflight, a Wave-1 contract gate (typecheck / schema / migration
+    up-down-up) before Wave 2, and a rollback & blast-radius section for migrations and flags.
+  - `:build` requires a negative control on P0/P1 (remove the guard → test goes RED) and test-DB
+    tests for queries and migrations. `mini-task.sh verify` rejects a placeholder
+    `Negative control`, and `merge` copies it into the slice.
+  - `:fix` checks `git diff --stat` for scope creep and no longer commits before the re-review;
+    `:test` commits once and syncs the SHA.
+  - `:test` records production build, typecheck, and migration up-down-up in a new
+    `## Production parity` table, plus a standard UI check (1280px and 375px, no console or page
+    errors, no unexpected 4xx/5xx, negative auth).
+  - `:ship` adds env/config parity, a migration lock guard, and `spa/static` and `mobile/desktop`
+    deployment presets.
+  - `:audit` C3 requires every coverage `Test path` to be in the ticket diff, or a quoted assertion
+    proving the unchanged test covers the new AC.
+  - `:decompose` adds an ownership matrix (one owning child per table/route/queue) and a Wave-1
+    contract-freeze check.
+  - `:learning` fills five conventions agents most often guess wrong.
+  - `:evolve` reviews applied rules and proposes a rollback when they add instructions without
+    reducing failures.
+  - `:status` shows a ticket's loop cost via the new `experience-log.sh summary --ticket`.
+  - The BA pass adds concurrency/idempotency and deletion/audit angles.
+- `:plan` and `:build` follow `mini-task.sh route` output instead of restating its thresholds.
+- Trimmed further to hit the Priority-2 targets: `ba-integrity.md` 126 lines, `clarify` 70, `start` 140.
+- Trimmed the instruction text read on every ticket by about 40%, with no rules removed:
+  `references/ba-integrity.md` 341 → 195 lines, `skills/clarify/SKILL.md` 130 → 77 (the claim
+  example moved to `references/clarify-check.md`), and `skills/start/SKILL.md` 220 → 150.
+  `:start` now loads each reference only in the step that uses it.
 - Renamed `:conflict` stage to `:clarify` (same G2/G5 role — surface spec-vs-code
   questions and record decisions). Worklog artifact filenames also renamed
   (`03-conflict-*.md` → `03-clarify-*.md`).
@@ -60,10 +176,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Added `--claude`, `--cursor`, `--codex`, `--agy`, and `--all` shorthand flags; long-form
   `--host`/`--agent` remains supported and the default is Claude only.
-- Cursor and Codex now install all 16 stage skills as live links instead of stale copies/thin pointers.
+- Cursor and Codex now install all 19 stage skills as live links instead of stale copies/thin pointers.
 - Antigravity install now rebuilds, validates, and registers the complete bundle through `agy`.
 - Added isolated installer acceptance tests for every host selection and invalid input.
-- Enabled model invocation for all 16 Codex-visible skills and completed the validated Codex interface manifest.
+- Enabled model invocation for all 19 Codex-visible skills and completed the validated Codex interface manifest.
 - Synchronized install, update, verification, and troubleshooting guidance across all user docs.
 - Added a target-aware `uninstall.sh` with exact-path cleanup, Antigravity delegation, modified
   marketplace preservation, and isolated uninstall acceptance tests.

@@ -1,6 +1,6 @@
 {
   "name": "dev-workflow",
-  "version": "0.4.0+codex.20260814084616",
+  "version": "0.4.0",
   "description": "Evidence-backed delivery with typed requirements, TDD, G0-G9 structural gates, and C1-C8 semantic audit.",
   "author": {
     "name": "Ninh Lee",

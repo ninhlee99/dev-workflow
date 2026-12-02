@@ -50,13 +50,13 @@ It does not modify product source. Depending on the host, it creates or refreshe
 
 | Host | Paths |
 |---|---|
-| Claude Code | `~/.claude/commands/dev-workflow*.md`, `~/.claude/plugins/dev-workflow`, `~/.claude/skills/dev-workflow-plugin` |
+| Claude Code | `~/.claude/commands/dev-workflow.md` (bare entry alias; stages come from plugin skills), `~/.claude/agents/dev-workflow-harness2.md`, `~/.claude/plugins/dev-workflow`, `~/.claude/skills/dev-workflow-plugin` |
 | Cursor | `~/.cursor/commands/dev-workflow*.md`, all `~/.cursor/skills/dev-workflow-*` stage links |
 | Codex | all `~/.codex/skills/dev-workflow-*` stage links, `~/.codex/plugins/dev-workflow` |
 | Codex marketplace | Creates `~/.agents/plugins/marketplace.json` only when that file does not already exist |
 | Antigravity | Rebuilds and validates `hosts/antigravity/`, then runs `agy plugin install` |
 
-All 18 stage skills are installed for Cursor/Codex, not a thin pointer. Shared `references/` and
+All 19 stage skills are installed for Cursor/Codex, not a thin pointer. Shared `references/` and
 `templates/` remain in the clone and are linked into every stage.
 Existing unrelated commands, skills, plugins, and an existing Codex marketplace file are preserved.
 
@@ -102,7 +102,9 @@ bash install.sh --agy
 ```
 
 This requires `agy` on `PATH`. The installer stops if it is absent and validates the bundle before
-registration.
+registration. Because `agy` rejects symlinks pointing outside the plugin root, `hosts/antigravity/`
+stages self-contained copies of `bin/`, `references/`, `templates/`, `skills/`, `rules/`, and
+`hooks.json` — rerun `bash install.sh --agy` after editing plugin source so Antigravity receives updates.
 
 ## Verify without changing your real host configuration
 

@@ -2,7 +2,7 @@
 # Uninstall dev-workflow from one coding agent, or all supported agents.
 set -euo pipefail
 
-STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean feedback)
+STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
 TARGET_HOST="claude"
 TARGET_EXPLICIT=0
 PROJECT_CLAUDE_CMDS="${DEV_WORKFLOW_PROJECT_CLAUDE_COMMANDS:-}"
@@ -136,6 +136,7 @@ uninstall_claude() {
   echo "==> Claude Code"
   remove_owned_path "$HOME/.claude/skills/dev-workflow-plugin" "claude-skill"
   remove_owned_path "$HOME/.claude/plugins/dev-workflow" "claude-plugin"
+  remove_owned_path "$HOME/.claude/agents/dev-workflow-harness2.md" "claude-agent"
   remove_colon_commands "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
     remove_colon_commands "$PROJECT_CLAUDE_CMDS" "project-claude-command"

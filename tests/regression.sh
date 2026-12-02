@@ -168,32 +168,32 @@ find "$tmp_root/workspaces/demo/worklogs/TEMPLATE-CONFORMANCE" -type f -name '*.
 find "$tmp_root/workspaces/demo/worklogs/TEMPLATE-CONFORMANCE" -name '*.bak' -delete
 printf '<testsuite tests="3" failures="0"></testsuite>\n' \
   >"$tmp_root/workspaces/demo/worklogs/TEMPLATE-CONFORMANCE/junit.xml"
-python3 - "$ROOT/templates/06b-test-evidence.md" \
-  "$tmp_root/workspaces/demo/worklogs/TEMPLATE-CONFORMANCE/06b-test-evidence.md" <<'PY'
-import re, sys
-src, dst = sys.argv[1], sys.argv[2]
-text = open(src).read()
-fills = {
-  r'\[Feature_Name\]': 'TEMPLATE-CONFORMANCE',
-  r'\[ID\]': 'TEMPLATE-CONFORMANCE',
-  r'☐ Yes ☐ No \(copy from `02-spec`\)': '☑ No',
-  r'☐ P0 ☐ P1 ☐ P2': '☑ P1',
-  r'\[40-char or short SHA\]': 'abcdef1234567890',
-  r'\[https://… or N/A-local\]': 'N/A-local',
-  r'\[path or URL\]': 'junit.xml',
-  r'\[name\]': 'fixture',
-  r'# paste test runner output here': 'rspec\nFinished in 0.12 seconds\n3 examples, 0 failures',
-  r'\| \| \| \| \| \| \| N/A \|': '| `rspec` | api | 2026-08-11T10:00Z / 2026-08-11T10:01Z | 0 | raw output above | AC-01 | N/A |',
-  r'\| AC-01 \| \| \| \|': '| AC-01 | test_ac01:1 `expect(success)` | missing success result | assertion passed |',
-  r'\| AC-01 \| \| \|': '| AC-01 | N/A | no UI |',
-  r'\| Unit \| \| \| \| \| ☐ PASS ☐ FAIL \|': '| Unit | 3 | 3 | 0 | 0 | ☑ PASS |',
-  r'\*\*Overall:\*\* ☐ PASS \(zero failures\) ☐ FAIL': '**Overall:** ☑ PASS (zero failures) ☐ FAIL',
-  r'\*\*G8 verdict:\*\* ☐ PASS ☐ FAIL': '**G8 verdict:** ☑ PASS ☐ FAIL',
-}
-for pattern, repl in fills.items():
-    text = re.sub(pattern, repl, text)
-open(dst, 'w').write(text)
-PY
+awk '
+  {
+    gsub(/\[Feature_Name\]/, "TEMPLATE-CONFORMANCE")
+    gsub(/\[ID\]/, "TEMPLATE-CONFORMANCE")
+    gsub(/☐ Yes ☐ No \(copy from `02-spec`\)/, "☑ No")
+    gsub(/☐ P0 ☐ P1 ☐ P2/, "☑ P1")
+    gsub(/\[40-char or short SHA\]/, "abcdef1234567890")
+    gsub(/\[https:\/\/… or N\/A-local\]/, "N/A-local")
+    gsub(/\[path or URL\]/, "junit.xml")
+    gsub(/\[name\]/, "fixture")
+    if ($0 ~ /# paste test runner output here/) {
+      print "rspec"
+      print "Finished in 0.12 seconds"
+      print "3 examples, 0 failures"
+      next
+    }
+    gsub(/\| \| \| \| \| \| \| N\/A \|/, "| `rspec` | api | 2026-08-11T10:00Z / 2026-08-11T10:01Z | 0 | raw output above | AC-01 | N/A |")
+    gsub(/\| AC-01 \| \| \| \|/, "| AC-01 | test_ac01:1 `expect(success)` | missing success result | assertion passed |")
+    gsub(/\| AC-01 \| \| \|/, "| AC-01 | N/A | no UI |")
+    gsub(/\| Unit \| \| \| \| \| ☐ PASS ☐ FAIL \|/, "| Unit | 3 | 3 | 0 | 0 | ☑ PASS |")
+    gsub(/\*\*Overall:\*\* ☐ PASS \(zero failures\) ☐ FAIL/, "**Overall:** ☑ PASS (zero failures) ☐ FAIL")
+    gsub(/\*\*G8 verdict:\*\* ☐ PASS ☐ FAIL/, "**G8 verdict:** ☑ PASS ☐ FAIL")
+    print
+  }
+' "$ROOT/templates/06b-test-evidence.md" \
+  >"$tmp_root/workspaces/demo/worklogs/TEMPLATE-CONFORMANCE/06b-test-evidence.md"
 
 assert_success "template-conformance: 06b-test-evidence.md's own shape reaches G8 PASS" \
   "$CHECK" TEMPLATE-CONFORMANCE --project demo --min G8 --strict
@@ -207,25 +207,1158 @@ else
   bad "clarify-check dispatches all four ticket types"
 fi
 
-# Installed commands must load their skill: "Invoke `skills/x`" can't, since
-# the command shadows the skill of the same name.
+# Installed commands are generated from skills/ and must load their SKILL.md.
 CMD_TMP="$(mktemp -d)"
 (
-  source <(sed -n '/^install_colon_commands()/,/^}/p' "$ROOT/install.sh")
+  eval "$(grep -m1 '^STAGES=' "$ROOT/install.sh")"
+  for fn in remove_stale_commands skill_pointer write_command install_entry_command install_stage_commands; do
+    source <(sed -n "/^$fn()/,/^}/p" "$ROOT/install.sh")
+  done
   PLUGIN_DIR="$ROOT"
-  install_colon_commands "$CMD_TMP" test >/dev/null
+  install_stage_commands "$CMD_TMP" test >/dev/null
 )
-if ! grep -l 'Invoke `skills/' "$CMD_TMP"/*.md >/dev/null 2>&1 &&
-   grep -q "$ROOT/skills/status/SKILL.md" "$CMD_TMP/dev-workflow:status.md"; then
-  ok "installed commands point at their SKILL.md"
+if [[ "$(find "$CMD_TMP" -name 'dev-workflow:*.md' | wc -l | tr -d ' ')" -eq 19 ]] &&
+   grep -q "$ROOT/skills/start/SKILL.md" "$CMD_TMP/dev-workflow.md" &&
+   grep -q "$ROOT/skills/status/SKILL.md" "$CMD_TMP/dev-workflow:status.md" &&
+   grep -q '^argument-hint:' "$CMD_TMP/dev-workflow:review.md" &&
+   grep -q "DEV_WORKFLOW_PLUGIN=$ROOT" "$CMD_TMP/dev-workflow:clean.md"; then
+  ok "generated commands point at their SKILL.md and plugin dir"
 else
-  bad "installed commands point at their SKILL.md"
+  bad "generated commands point at their SKILL.md and plugin dir"
 fi
 for f in "$CMD_TMP"/*.md; do
   skill="$(grep -oE 'skills/[A-Za-z0-9_-]+/SKILL.md' "$f" | head -1)"
   [[ -z "$skill" || -f "$ROOT/$skill" ]] || bad "$(basename "$f") points at missing $skill"
 done
 rm -rf "$CMD_TMP"
+
+# 1. Pure-bash --json escapes quotes/backslashes safely (no code injection)
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/JSON\"SAFE"
+find "$tmp_root/workspaces/demo/worklogs/JSON\"SAFE" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/JSON"SAFE/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/JSON\"SAFE" -name '*.bak' -delete
+assert_output "--json safely escapes quotes in ticket id" '"ticket": "JSON\\"SAFE"' \
+  "$CHECK" 'JSON"SAFE' --project demo --min G8 --json
+
+# 2. G8 rejects nonzero exit row in Executed-command ledger
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/LEDGER-NONZERO"
+find "$tmp_root/workspaces/demo/worklogs/LEDGER-NONZERO" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/LEDGER-NONZERO/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/LEDGER-NONZERO" -name '*.bak' -delete
+sed -i.bak '/| `rspec test_ac01`/a\
+| `rubocop` | api | 2026-08-11T10:01Z / 2026-08-11T10:02Z | 1 | failed | AC-01 | N/A |
+' "$tmp_root/workspaces/demo/worklogs/LEDGER-NONZERO/06b-test-evidence.md"
+rm -f "$tmp_root/workspaces/demo/worklogs/LEDGER-NONZERO/06b-test-evidence.md.bak"
+assert_failure_output "G8 rejects nonzero exit row in executed-command ledger" \
+  'G8 FAIL:.*nonzero exit' \
+  "$CHECK" LEDGER-NONZERO --project demo --min G8
+
+# 3. G8 rejects blank Screenshots on UI ticket under --strict (despite AC-01 in Assertion evidence)
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT"
+find "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/UI-NOSHOT/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT" -name '*.bak' -delete
+sed -i.bak 's/☐ No/☑ Yes/' "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT/02-spec.md"
+printf '\n## QA handoff\n| ID | Field | Oracle type | Oracle value |\n|---|---|---|---|\n| AC-01 | Submit | expected_text | ok |\n## UI states\n| Happy | form | ok |\n' \
+  >>"$tmp_root/workspaces/demo/worklogs/UI-NOSHOT/02-spec.md"
+sed -i.bak 's/☐ No/☑ Yes/' "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT/06b-test-evidence.md"
+printf '\n## UI checklist\n| State | Verified? | How | Note |\n|---|---|---|---|\n| Happy | ☑ | checked | ok |\n' \
+  >>"$tmp_root/workspaces/demo/worklogs/UI-NOSHOT/06-review-qa.md"
+rm -f "$tmp_root/workspaces/demo/worklogs/UI-NOSHOT"/*.bak
+assert_failure_output "G8 --strict rejects UI ticket with empty/N/A Screenshots" \
+  'G8 FAIL:.*screenshot' \
+  "$CHECK" UI-NOSHOT --project demo --min G8 --strict
+
+# 4. JUnit tests="0" rejected under --strict
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/JUNIT-ZERO"
+find "$tmp_root/workspaces/demo/worklogs/JUNIT-ZERO" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/JUNIT-ZERO/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/JUNIT-ZERO" -name '*.bak' -delete
+printf '<testsuite tests="0" failures="0"></testsuite>\n' \
+  >"$tmp_root/workspaces/demo/worklogs/JUNIT-ZERO/junit-JUNIT-ZERO.xml"
+assert_failure_output "G8 --strict rejects JUnit with tests=\"0\"" \
+  'G8 FAIL:.*tests="0"' \
+  "$CHECK" JUNIT-ZERO --project demo --min G8 --strict
+
+# 5. G7 catches backticked OPEN P0, empty By, unverified UI checklist, and missing fix-log Decision
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/G7-BACKTICK-OPEN"
+find "$tmp_root/workspaces/demo/worklogs/G7-BACKTICK-OPEN" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/G7-BACKTICK-OPEN/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/G7-BACKTICK-OPEN" -name '*.bak' -delete
+cat >>"$tmp_root/workspaces/demo/worklogs/G7-BACKTICK-OPEN/06-review-qa.md" <<'EOF'
+
+## Code review findings
+| ID | Sev | Class | Location | Evidence | Risk | Fix proposal | Status |
+|---|---|---|---|---|---|---|---|
+| R-01 | `P0` | injection | `a.rb:1` | raw sql | sqli | bind param | `OPEN` |
+EOF
+assert_failure_output "G7 rejects backticked P0 OPEN finding" \
+  'G7 FAIL:.*still OPEN' \
+  "$CHECK" G7-BACKTICK-OPEN --project demo --min G7
+
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/G7-EMPTY-BY"
+find "$tmp_root/workspaces/demo/worklogs/G7-EMPTY-BY" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/G7-EMPTY-BY/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/G7-EMPTY-BY" -name '*.bak' -delete
+sed -i.bak 's/| AC-01 | unit test + manual | Dev | 2026-08-11 |/| AC-01 | unit test + manual | | 2026-08-11 |/' \
+  "$tmp_root/workspaces/demo/worklogs/G7-EMPTY-BY/06-review-qa.md"
+rm -f "$tmp_root/workspaces/demo/worklogs/G7-EMPTY-BY/06-review-qa.md.bak"
+assert_failure_output "G7 rejects AC evidence row missing By" \
+  'G7 FAIL:.*missing How verified or By' \
+  "$CHECK" G7-EMPTY-BY --project demo --min G7
+
+# 6. AUDIT C8 stops at ## Summary and rejects low-signal REASON
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G9" "$tmp_root/workspaces/demo/worklogs/AUDIT-C8-TRAP"
+find "$tmp_root/workspaces/demo/worklogs/AUDIT-C8-TRAP" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G9/AUDIT-C8-TRAP/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/AUDIT-C8-TRAP" -name '*.bak' -delete
+{
+  echo '# 08 Semantic audit'
+  for pair in 1 2 3 4 5 6 7; do
+    echo "### C$pair — pair"
+    echo 'SIDE A: "specific source evidence A"'
+    echo 'SIDE B: "specific source evidence B"'
+    echo '☑ COHERENT'
+    echo '**REASON:** both quoted sides agree on the stated behavior'
+  done
+  echo '### C8 — Fix-log'
+  echo '☑ COHERENT'
+  echo '**REASON:** tbd tbd tbd'
+  echo '## Routing'
+  echo '| C8 | "quote one in routing" | "quote two in routing" |'
+  echo 'AUDIT CONFIRM: AUDIT-C8-TRAP Human 2026-08-14'
+  echo '## Result'
+  echo '☑ PASS'
+} >"$tmp_root/workspaces/demo/worklogs/AUDIT-C8-TRAP/08-semantic-audit.md"
+assert_failure_output "AUDIT isolates C8 from trailing sections and rejects low-signal REASON" \
+  'AUDIT FAIL:.*C8 requires' \
+  "$CHECK" AUDIT-C8-TRAP --project demo --min AUDIT
+
+# 7. Waiver strictness: expired, substring PM bypass, and cross-gate mention
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$tmp_root/workspaces/demo/worklogs/WAIVE-CHECK"
+find "$tmp_root/workspaces/demo/worklogs/WAIVE-CHECK" -type f -name '*.md' -exec \
+  sed -i.bak 's/PASS-G8/WAIVE-CHECK/g' {} \;
+find "$tmp_root/workspaces/demo/worklogs/WAIVE-CHECK" -name '*.bak' -delete
+rm -f "$tmp_root/workspaces/demo/worklogs/WAIVE-CHECK/04-plan.md"
+cat >>"$tmp_root/workspaces/demo/worklogs/WAIVE-CHECK/INDEX.md" <<'EOF'
+- G4 | money calculation deferred | dev | 2026-12-31 | development note without approval
+EOF
+assert_failure_output "Waiver rejects 'development' substring masquerading as PM approval" \
+  'G4 FAIL:.*missing 04-plan.md' \
+  "$CHECK" WAIVE-CHECK --project demo --min G4
+
+# 8. Real git repo SHA resolution from PROJECT.md Repos table (external ~/.workspaces layout)
+git_proj="$tmp_root/ext-root/myproj"
+real_repo="$tmp_root/real-app"
+mkdir -p "$git_proj/domain-knowledge" "$git_proj/worklogs/SHA-REAL" "$real_repo"
+git -C "$real_repo" init -q
+git -C "$real_repo" config user.email "test@example.com"
+git -C "$real_repo" config user.name "Test"
+printf 'hello\n' >"$real_repo/app.txt"
+git -C "$real_repo" add app.txt
+git -C "$real_repo" commit -q -m "init"
+real_sha="$(git -C "$real_repo" rev-parse HEAD)"
+cp -R "$FIXTURES/workspaces/demo/domain-knowledge/INDEX.md" "$git_proj/domain-knowledge/"
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8/"* "$git_proj/worklogs/SHA-REAL/"
+mv "$git_proj/worklogs/SHA-REAL/junit-PASS-G8.xml" "$git_proj/worklogs/SHA-REAL/junit-SHA-REAL.xml"
+find "$git_proj/worklogs/SHA-REAL" -type f -name '*.md' -exec \
+  sed -i.bak -e 's/PASS-G8/SHA-REAL/g' -e "s/abcdef1234567890/$real_sha/g" {} \;
+find "$git_proj/worklogs/SHA-REAL" -name '*.bak' -delete
+cat >"$git_proj/PROJECT.md" <<EOF
+# PROJECT: myproj
+- **Slug:** \`myproj\`
+## Repos
+| Repo slug | Path on disk | Role |
+|---|---|---|
+| real-app | $real_repo | app |
+EOF
+assert_success "SHA verify resolves external repo via PROJECT.md Repos table" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" SHA-REAL --project myproj --min G8 --strict
+printf 'dirty\n' >>"$real_repo/app.txt"
+assert_failure_output "G8 --strict fails when resolved git repo has uncommitted tracked edits" \
+  'uncommitted tracked changes' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" SHA-REAL --project myproj --min G8 --strict
+git -C "$real_repo" checkout -q -- app.txt
+
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/SHA-WRONG"
+mv "$git_proj/worklogs/SHA-WRONG/junit-SHA-REAL.xml" "$git_proj/worklogs/SHA-WRONG/junit-SHA-WRONG.xml"
+find "$git_proj/worklogs/SHA-WRONG" -type f -name '*.md' -exec \
+  sed -i.bak -e 's/SHA-REAL/SHA-WRONG/g' -e "s/$real_sha/deadbeef1234/g" {} \;
+find "$git_proj/worklogs/SHA-WRONG" -name '*.bak' -delete
+assert_failure_output "G8 --strict fails when Commit SHA does not match resolved repo HEAD" \
+  'does not match git HEAD' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" SHA-WRONG --project myproj --min G8 --strict
+
+# Expired waiver test
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/WAIVE-EXPIRED"
+mv "$git_proj/worklogs/WAIVE-EXPIRED/junit-SHA-REAL.xml" "$git_proj/worklogs/WAIVE-EXPIRED/junit-WAIVE-EXPIRED.xml"
+find "$git_proj/worklogs/WAIVE-EXPIRED" -type f -name '*.md' -exec \
+  sed -i.bak 's/SHA-REAL/WAIVE-EXPIRED/g' {} \;
+find "$git_proj/worklogs/WAIVE-EXPIRED" -name '*.bak' -delete
+rm -f "$git_proj/worklogs/WAIVE-EXPIRED/04-plan.md"
+cat >>"$git_proj/worklogs/WAIVE-EXPIRED/INDEX.md" <<'EOF'
+- G4 | legacy test setup | dev | 2020-01-01 | PM approved old
+EOF
+assert_failure_output "Waiver rejects expired expiry date" \
+  'WAIVE expired' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" WAIVE-EXPIRED --project myproj --min G4
+
+# G7 unverified UI checklist & unwaived P0 SKIP
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/G7-P0-SKIP"
+mv "$git_proj/worklogs/G7-P0-SKIP/junit-SHA-REAL.xml" "$git_proj/worklogs/G7-P0-SKIP/junit-G7-P0-SKIP.xml"
+find "$git_proj/worklogs/G7-P0-SKIP" -type f -name '*.md' -exec \
+  sed -i.bak 's/SHA-REAL/G7-P0-SKIP/g' {} \;
+find "$git_proj/worklogs/G7-P0-SKIP" -name '*.bak' -delete
+cat >>"$git_proj/worklogs/G7-P0-SKIP/06-review-qa.md" <<'EOF'
+
+## Code review findings
+| ID | Sev | Class | Location | Evidence | Risk | Fix proposal | Status |
+|---|---|---|---|---|---|---|---|
+| R-01 | P0 | injection | `a.rb:1` | raw sql | sqli | bind | SKIPPED |
+EOF
+cat >"$git_proj/worklogs/G7-P0-SKIP/06c-fix-log.md" <<'EOF'
+# 06c Fix log
+## Triage
+| ID | Sev | Class | Location | Decision | Why (1 line) |
+|---|---|---|---|---|---|
+| R-01 | P0 | injection | a.rb:1 | SKIP | out of time |
+EOF
+assert_failure_output "G7 rejects P0 SKIP in 06c-fix-log.md without PM waiver" \
+  'P0 finding\(s\) marked SKIP without PM waiver' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" G7-P0-SKIP --project myproj --min G7
+
+# 9. Refactor, Trivial, and Small-P1 lanes align with check-gates.sh and clean-worklog.sh
+mkdir -p "$git_proj/worklogs/REF-1" "$git_proj/worklogs/TRIV-1"
+cp "$git_proj/worklogs/SHA-REAL/INDEX.md" "$git_proj/worklogs/REF-1/INDEX.md"
+sed -i.bak 's/SHA-REAL/REF-1/g; s/☑ Bug/☐ Bug/; s/Requirement change/Requirement change ☑ Refactor/' \
+  "$git_proj/worklogs/REF-1/INDEX.md"
+rm -f "$git_proj/worklogs/REF-1/INDEX.md.bak"
+cat >"$git_proj/worklogs/REF-1/02-spec.md" <<'EOF'
+# 02 Spec: REF-1
+- **Touches UI?** ☐ No
+- **Type:** ☑ Refactor
+- **Risk:** ☑ P1
+No observable behavior change; existing test coverage verified.
+EOF
+cp "$git_proj/worklogs/SHA-REAL/05-impl-log.md" "$git_proj/worklogs/REF-1/05-impl-log.md"
+cp "$git_proj/worklogs/SHA-REAL/06-review-qa.md" "$git_proj/worklogs/REF-1/06-review-qa.md"
+cp "$git_proj/worklogs/SHA-REAL/06b-test-evidence.md" "$git_proj/worklogs/REF-1/06b-test-evidence.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/07-ship.md" "$git_proj/worklogs/REF-1/07-ship.md"
+sed -i.bak 's/SHA-REAL/REF-1/g' "$git_proj/worklogs/REF-1"/*.md
+rm -f "$git_proj/worklogs/REF-1"/*.bak
+assert_success "Type: Refactor skips clarify/confirm/plan without failing G1..G8" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" REF-1 --project myproj --min G8
+
+cat >"$git_proj/worklogs/TRIV-1/INDEX.md" <<'EOF'
+# Worklog INDEX: TRIV-1
+- **Risk:** ☑ P2
+- Trivial: typo fix in help copy, duplicate-scan clean, Risk=P2
+EOF
+assert_success "Trivial P2 ticket passes G9 for :clean" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" TRIV-1 --project myproj --min G9
+assert_success "clean-worklog.sh archives Trivial P2 ticket without --force" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/clean-worklog.sh" TRIV-1 --project myproj
+
+mkdir -p "$git_proj/worklogs/SMALL-P1"
+cp "$git_proj/worklogs/REF-1"/*.md "$git_proj/worklogs/SMALL-P1/"
+sed -i.bak 's/REF-1/SMALL-P1/g; s/☑ Refactor/☐ Refactor/; s/☐ Bug/☑ Bug/' "$git_proj/worklogs/SMALL-P1/INDEX.md"
+printf '\n- Small-P1 audit exception eligible\n' >>"$git_proj/worklogs/SMALL-P1/INDEX.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/02-spec.md" "$git_proj/worklogs/SMALL-P1/02-spec.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/03-clarify-report.md" "$git_proj/worklogs/SMALL-P1/03-clarify-report.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/03-qa-log.md" "$git_proj/worklogs/SMALL-P1/03-qa-log.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/03b-human-confirm.md" "$git_proj/worklogs/SMALL-P1/03b-human-confirm.md"
+cp "$FIXTURES/workspaces/demo/worklogs/PASS-G9/04-plan.md" "$git_proj/worklogs/SMALL-P1/04-plan.md"
+sed -i.bak 's/PASS-G9/SMALL-P1/g' "$git_proj/worklogs/SMALL-P1"/*.md
+rm -f "$git_proj/worklogs/SMALL-P1"/*.bak
+assert_output "Small-P1 without --strict warns on missing AUDIT instead of hard-failing" \
+  'AUDIT SOFT\(P2\):' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" SMALL-P1 --project myproj --min AUDIT
+assert_failure "Small-P1 with --strict still hard-fails missing AUDIT" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" SMALL-P1 --project myproj --min AUDIT --strict
+
+# 10. Pure-bash resolve-paths.sh (.dev-workflow.json marker + non-subshell resolve_worklog_vars)
+printf '{\n  "projectSlug": "marker-app"\n}\n' >"$tmp_root/.dev-workflow.json"
+(
+  source "$ROOT/bin/lib/resolve-paths.sh"
+  mslug="$(_dw_slug_from_marker "$tmp_root")"
+  [[ "$mslug" == "marker-app" ]]
+) && ok "pure-bash _dw_slug_from_marker parses multi-line .dev-workflow.json" || bad "pure-bash _dw_slug_from_marker parses multi-line .dev-workflow.json"
+(
+  source "$ROOT/bin/lib/resolve-paths.sh"
+  DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root"
+  resolve_worklog_vars SHA-REAL myproj
+  [[ "$DEV_WORKFLOW_PROJECT_HOME" == "$git_proj" && "$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED" == "myproj" ]]
+) && ok "resolve_worklog_vars populates project globals without subshell loss" || bad "resolve_worklog_vars populates project globals without subshell loss"
+
+# 11. Template conformance for upgraded 04-plan.md & PROJECT.md Verified commands
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/PLAN-TPL"
+mv "$git_proj/worklogs/PLAN-TPL/junit-SHA-REAL.xml" "$git_proj/worklogs/PLAN-TPL/junit-PLAN-TPL.xml"
+find "$git_proj/worklogs/PLAN-TPL" -type f -name '*.md' -exec sed -i.bak 's/SHA-REAL/PLAN-TPL/g' {} \;
+find "$git_proj/worklogs/PLAN-TPL" -name '*.bak' -delete
+awk '
+  {
+    gsub(/\[Feature_Name\]/, "PLAN-TPL")
+    if ($0 ~ /^\| 1 \| 1 \|/) {
+      print "| 1 | 1 | add api | AC-01 | — | T2-STD | `app/api.rb` | `rspec` | checked existing command | ☐ |"
+      next
+    }
+    if ($0 ~ /^\| 2 \| 1 \|/) next
+    print
+  }
+' "$ROOT/templates/04-plan.md" >"$git_proj/worklogs/PLAN-TPL/04-plan.md"
+assert_success "template-conformance: upgraded 04-plan.md with Final verification table passes G4" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" PLAN-TPL --project myproj --min G4
+
+cat >>"$git_proj/PROJECT.md" <<'EOF'
+
+## Verified commands (cached by `:learning` / `:plan`)
+| Repo | Test (unit/file) | Regression suite | Typecheck / Build | Lint | Verified at |
+|---|---|---|---|---|---|
+| real-app | `rspec spec/a_spec.rb` | `rspec` | `tsc --noEmit` | `rubocop` | 2026-12-01 |
+EOF
+(
+  source "$ROOT/bin/lib/resolve-paths.sh"
+  repos="$(_dw_list_project_repos "$git_proj/PROJECT.md")"
+  [[ "$(printf '%s\n' "$repos" | wc -l | tr -d ' ')" -eq 1 && "$repos" == "real-app|$real_repo" ]]
+) && ok "PROJECT.md Verified commands table does not pollute _dw_list_project_repos" || bad "PROJECT.md Verified commands table does not pollute _dw_list_project_repos"
+
+# 12. Lifecycle hooks: hook-guard.sh and hook-stop.sh
+hook_allow="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"ls -la"}},"cwd":"%s"}' "$real_repo" | "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_allow" == '{"decision":"allow"}' ]] && ok "hook-guard allows non-git commands immediately" || bad "hook-guard allows non-git commands immediately"
+
+mkdir -p "$git_proj/worklogs/HOOK-1"
+cp "$git_proj/worklogs/SHA-REAL"/*.md "$git_proj/worklogs/HOOK-1/"
+sed -i.bak 's/SHA-REAL/HOOK-1/g' "$git_proj/worklogs/HOOK-1"/*.md
+rm -f "$git_proj/worklogs/HOOK-1"/*.bak
+cat >>"$git_proj/worklogs/HOOK-1/06-review-qa.md" <<'EOF'
+
+## Code review findings
+| ID | Sev | Class | Location | Evidence | Risk | Fix proposal | Status |
+|---|---|---|---|---|---|---|---|
+| R-01 | P0 | injection | a.rb:1 | raw sql | sqli | bind | OPEN |
+EOF
+git -C "$real_repo" checkout -q -b feat/HOOK-1-fix-login
+hook_commit_ask="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m test"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_commit_ask" | grep -q '"decision":"ask"' && ok "hook-guard prompts ask on git commit with OPEN P0 finding" || bad "hook-guard prompts ask on git commit with OPEN P0 finding"
+
+rm -f "$git_proj/worklogs/HOOK-1/06b-test-evidence.md"
+hook_push_ask="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git push origin HEAD"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_push_ask" | grep -q '"decision":"ask"' && ok "hook-guard prompts ask on git push when G8 fails" || bad "hook-guard prompts ask on git push when G8 fails"
+
+git -C "$real_repo" checkout -q -b feat/SHA-REAL
+hook_push_ok="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git push origin HEAD"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_push_ok" == '{"decision":"allow"}' ]] && ok "hook-guard allows git push when G8 passes" || bad "hook-guard allows git push when G8 passes"
+
+hook_stop_clean="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+[[ "$hook_stop_clean" == '{}' ]] && ok "hook-stop allows stop when repo is clean" || bad "hook-stop allows stop when repo is clean"
+
+git -C "$real_repo" checkout -q feat/HOOK-1-fix-login
+printf 'dirty\n' >>"$real_repo/app.txt"
+printf '# 05 Impl log\n' >"$git_proj/worklogs/HOOK-1/05-impl-log.md"
+hook_stop_dirty="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+printf '%s' "$hook_stop_dirty" | grep -q '"decision":"continue"' && ok "hook-stop asks to continue when dirty code has failing G6" || bad "hook-stop asks to continue when dirty code has failing G6"
+hook_cc_stop="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+printf '%s' "$hook_cc_stop" | grep -q '"decision":"block"' && ok "hook-stop blocks via Claude Code decision=block" || bad "hook-stop blocks via Claude Code decision=block"
+
+hook_stop_loop="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":true,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+[[ "$hook_stop_loop" == '{}' ]] && ok "hook-stop never loops when continuationActive is true" || bad "hook-stop never loops when continuationActive is true"
+git -C "$real_repo" checkout -q -- app.txt
+
+# hook-guard must not mistake "push" inside commit message for a git push action
+rm -f "$git_proj/worklogs/HOOK-1/06-review-qa.md"
+hook_commit_push_msg="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m \"fix push notification bug\""}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_commit_push_msg" == '{"decision":"allow"}' ]] && ok "hook-guard ignores 'push' inside git commit -m message" || bad "hook-guard ignores 'push' inside git commit -m message"
+
+# hook-guard Claude Code tool_input.command fallback
+hook_cc_push="$(printf '{"tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_cc_push" | grep -q '"permissionDecision":"ask"' && ok "hook-guard asks via Claude Code hookSpecificOutput.permissionDecision" || bad "hook-guard asks via Claude Code hookSpecificOutput.permissionDecision"
+hook_cc_ls="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"ls -la"},"cwd":"%s"}' "$real_repo" | "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_cc_ls" == '{}' ]] && ok "hook-guard passes through on Claude Code (no auto-approve of Bash)" || bad "hook-guard passes through on Claude Code (no auto-approve of Bash)"
+
+# Negated "not Small-P1" must NOT soften AUDIT
+cp -R "$git_proj/worklogs/SMALL-P1" "$git_proj/worklogs/NOT-SMALL-P1"
+find "$git_proj/worklogs/NOT-SMALL-P1" -type f -name '*.md' -exec sed -i.bak 's/SMALL-P1/NOT-SMALL-P1/g' {} \;
+sed -i.bak 's/- Small-P1 audit exception eligible/- NOT eligible for Small-P1 exception/' "$git_proj/worklogs/NOT-SMALL-P1/INDEX.md"
+rm -f "$git_proj/worklogs/NOT-SMALL-P1"/*.bak
+assert_failure "negated 'not Small-P1' prose does not soften missing AUDIT" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" NOT-SMALL-P1 --project myproj --min AUDIT
+
+# **REASON**: text (colon outside bold) passes AUDIT
+cp -R "$tmp_root/workspaces/demo/worklogs/AUDIT-PASS" "$tmp_root/workspaces/demo/worklogs/AUDIT-COLON"
+find "$tmp_root/workspaces/demo/worklogs/AUDIT-COLON" -type f -name '*.md' -exec sed -i.bak 's/AUDIT-PASS/AUDIT-COLON/g' {} \;
+sed -i.bak 's/\*\*REASON:\*\*/\*\*REASON\*\*:/g' "$tmp_root/workspaces/demo/worklogs/AUDIT-COLON/08-semantic-audit.md"
+find "$tmp_root/workspaces/demo/worklogs/AUDIT-COLON" -name '*.bak' -delete
+assert_success "AUDIT accepts **REASON**: with colon outside bold" \
+  "$CHECK" AUDIT-COLON --project demo --min AUDIT
+
+# Diff hygiene & static checks unchecked fails G6; checked passes G6
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/HYGIENE-1"
+mv "$git_proj/worklogs/HYGIENE-1/junit-SHA-REAL.xml" "$git_proj/worklogs/HYGIENE-1/junit-HYGIENE-1.xml"
+find "$git_proj/worklogs/HYGIENE-1" -type f -name '*.md' -exec sed -i.bak 's/SHA-REAL/HYGIENE-1/g' {} \;
+rm -f "$git_proj/worklogs/HYGIENE-1"/*.bak
+cat >>"$git_proj/worklogs/HYGIENE-1/05-impl-log.md" <<'EOF'
+
+## Diff hygiene & static checks (before G6 PASS)
+- [ ] `git diff --stat` reviewed
+EOF
+assert_failure_output "G6 fails when Diff hygiene & static checks section has no checked items" \
+  'Diff hygiene' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" HYGIENE-1 --project myproj --min G6
+sed -i.bak 's/- \[ \]/- [x]/' "$git_proj/worklogs/HYGIENE-1/05-impl-log.md"
+rm -f "$git_proj/worklogs/HYGIENE-1/05-impl-log.md.bak"
+assert_success "G6 passes when Diff hygiene & static checks has checked item" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" HYGIENE-1 --project myproj --min G6
+
+# 14. Harness² experience-log, telemetry isolation, context budget, and evolve-eval
+exp_tmp="$tmp_root/exp-test"
+mkdir -p "$exp_tmp"
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" record \
+  --kind review_fix --project proj-a --ticket T-1 --pattern missing-null-guard --gap "nil user"
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" record \
+  --kind review_fix --project proj-b --ticket T-2 --pattern missing-null-guard --gap "nil session"
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" record \
+  --kind gate_fail --project proj-a --ticket T-1 --pattern g8-missing --gap "no test log"
+
+assert_output "experience-log summary --min-count 2 surfaces recurring pattern" \
+  'missing-null-guard' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" summary --min-count 2
+
+if DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" summary --min-count 2 | grep -q 'g8-missing'; then
+  bad "experience-log summary --min-count 2 filters singletons"
+else
+  ok "experience-log summary --min-count 2 filters singletons"
+fi
+
+exp_json="$(DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tmp" "$ROOT/bin/experience-log.sh" summary --min-count 2 --json)"
+if printf '%s' "$exp_json" | grep -q '"count":2' && printf '%s' "$exp_json" | grep -q '"projects":2'; then
+  ok "experience-log summary --json outputs valid count and project counts"
+else
+  bad "experience-log summary --json outputs valid count and project counts"
+fi
+
+assert_success "experience-log budget --strict passes on plugin" \
+  "$ROOT/bin/experience-log.sh" budget --strict
+
+over_plugin="$tmp_root/over-budget-plugin"
+mkdir -p "$over_plugin/rules" "$over_plugin/skills/sample"
+awk 'BEGIN{for(i=1;i<=35;i++) print "rule line " i}' >"$over_plugin/rules/AGENTS.md"
+awk 'BEGIN{for(i=1;i<=185;i++) print "skill line " i}' >"$over_plugin/skills/sample/SKILL.md"
+assert_failure_output "experience-log budget --strict rejects over-budget rules and skills" \
+  'context-budget violation' \
+  env DEV_WORKFLOW_PLUGIN_TARGET="$over_plugin" "$ROOT/bin/experience-log.sh" budget --strict
+
+if [[ -f "$tmp_root/ext-root/.experience/events.jsonl" ]] &&
+   grep -q '"kind":"gate_fail"' "$tmp_root/ext-root/.experience/events.jsonl"; then
+  ok "check-gates records gate_fail telemetry for non-fixture failures"
+else
+  bad "check-gates records gate_fail telemetry for non-fixture failures"
+fi
+
+if [[ ! -e "$FIXTURES/.experience/events.jsonl" ]]; then
+  ok "check-gates does not pollute fixtures/.experience"
+else
+  bad "check-gates does not pollute fixtures/.experience"
+fi
+
+assert_success "evolve-eval.sh --skip-suites passes cleanly" \
+  "$ROOT/bin/evolve-eval.sh" --skip-suites
+
+# 15. Parallel mini-task workflow, token-sharing context pack, and smart model routing
+assert_output "mini-task route assigns T1-LITE/flash_lite + micro-batch for small P2 refactor" \
+  '"tier":"T1-LITE".*"dispatch":"micro-batch".*"agy":"flash_lite".*"claude":"haiku".*"codex":"inherit"' \
+  "$ROOT/bin/mini-task.sh" route --risk P2 --type refactor --complexity low --tasks 3 --avg-lines 10 --json
+
+assert_output "mini-task route selects T1-LITE for P2 mini-review and T2-STD for P1 mini-review" \
+  '"tier":"T1-LITE".*"agy":"flash_lite"' \
+  "$ROOT/bin/mini-task.sh" route --risk P2 --stage mini-review --complexity low --json
+
+assert_output "mini-task route selects T2-STD for P1 mini-review" \
+  '"tier":"T2-STD".*"claude":"sonnet"' \
+  "$ROOT/bin/mini-task.sh" route --risk P1 --stage mini-review --complexity med --json
+
+assert_output "mini-task route assigns parallel-workers for 12 independent tasks" \
+  '"tier":"T2-STD".*"dispatch":"parallel-workers".*"claude":"sonnet"' \
+  "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --tasks 12 --avg-lines 30 --json
+
+assert_output "mini-task route escalates T2-STD to T3-PRO/opus on retry >= 2" \
+  '"tier":"T3-PRO".*"agy":"pro".*"claude":"opus".*"codex":"inherit"' \
+  "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --retry 2 --json
+
+cp -R "$git_proj/worklogs/HYGIENE-1" "$git_proj/worklogs/MT-TEST"
+mv "$git_proj/worklogs/MT-TEST/junit-HYGIENE-1.xml" "$git_proj/worklogs/MT-TEST/junit-MT-TEST.xml"
+find "$git_proj/worklogs/MT-TEST" -type f -name '*.md' -exec sed -i.bak 's/HYGIENE-1/MT-TEST/g' {} \;
+rm -f "$git_proj/worklogs/MT-TEST"/*.bak
+assert_success "mini-task init creates shared-context.md and mini-tasks dir" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" init MT-TEST --project myproj
+
+cat >"$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" <<'EOF'
+# Mini-Task Packet: MT-001
+- **Task ID:** MT-001
+- **Wave:** 1
+- **Model tier:** T1-LITE (flash_lite)
+- **AC / claim:** AC-01
+- **Owned files:** src/a.ts, tests/a.test.ts
+- **Test path:** tests/a.test.ts
+- **Invariants preserved:** rules/scope locked; existing callers intact; full AC logic + edge cases; UI N/A
+- **Test matrix:** valid=2 passed; invalid=2 passed; edge=2 passed; security=1 passed
+- **Security check:** passed (input length + injection checks verified)
+- **RED command:** npm test tests/a.test.ts
+- **RED result:** FAIL — expected 200, got 404
+- **Why RED proves:** handler not registered yet
+- **GREEN command:** npm test tests/a.test.ts
+- **GREEN result:** PASS — 7 passed
+- **Negative control:** removed guard -> RED (expected reject, got accept) -> restored -> GREEN
+- **Reviewer agent:** reviewer-mt-001
+- **Reviewer tier:** T1-LITE
+- **Reviewed diff:** src/a.ts, tests/a.test.ts
+- **Review findings:** none
+- **Review verdict:** PASS
+- **Shared discovery:** reuse parseId helper at src/lib/id.ts:10-25
+- **Verdict:** PASS
+- [x] Rules & Scope: Owned files only
+- [x] Business Logic: RED->GREEN full AC (valid/invalid/edge/security)
+- [x] Flow & Features: callers intact
+- [x] Security & Safety: injection/bounds verified
+- [x] UI / UX: N/A backend only
+- [x] Independent Peer Review: PASS
+EOF
+
+cat >"$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md" <<'EOF'
+# Mini-Task Packet: MT-002
+- **Task ID:** MT-002
+- **Wave:** 1
+- **Model tier:** T2-STD (flash)
+- **AC / claim:** AC-02
+- **Owned files:** src/a.ts, tests/b.test.ts
+- **Test path:** tests/b.test.ts
+- **Invariants preserved:** rules/flow/logic/features/UI-UX verified
+- **Test matrix:** valid=1 passed; invalid=0 passed
+- **Security check:** TODO
+- **RED command:** npm test tests/b.test.ts
+- **RED result:** FAIL — assertion failed
+- **Why RED proves:** missing validation
+- **GREEN command:** npm test tests/b.test.ts
+- **GREEN result:** PASS — 1 passed
+- **Negative control:** removed guard -> RED (expected reject, got accept) -> restored -> GREEN
+- **Reviewer agent:** self
+- **Reviewer tier:** T2-STD
+- **Reviewed diff:** src/b.ts
+- **Review findings:** DRIFT P1 null check OPEN
+- **Review verdict:** FAIL
+- **Shared discovery:** none
+- **Verdict:** PASS
+- [x] Rules & Scope: Owned files only
+- [x] Business Logic: RED verified
+- [x] Flow & Features: callers intact
+- [x] Security & Safety: checks done
+- [x] UI / UX: verified states
+- [ ] Missing independent peer review
+EOF
+
+assert_failure "G6 fails when mini-tasks has self-review, OPEN P1/DRIFT bug, missing security/edge matrix, or wave conflict" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" MT-TEST --project myproj --min G6
+
+sed -i.bak 's/src\/a.ts, tests\/b.test.ts/src\/b.ts, tests\/b.test.ts/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/valid=1 passed; invalid=0 passed/valid=2 passed; invalid=2 passed; edge=1 passed; security=1 passed/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/- \*\*Security check:\*\* TODO/- **Security check:** passed (authz + input bounds checked)/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/- \*\*Reviewer agent:\*\* self/- **Reviewer agent:** reviewer-mt-002/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/- \*\*Review findings:\*\* DRIFT P1 null check OPEN/- **Review findings:** P1 null guard added and retested (FIXED)/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/- \*\*Review verdict:\*\* FAIL/- **Review verdict:** PASS/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+sed -i.bak 's/- \[ \] Missing independent peer review/- [x] Independent peer review PASS/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md"
+rm -f "$git_proj/worklogs/MT-TEST/mini-tasks"/*.bak
+
+assert_success "mini-task merge aggregates disjoint packets and updates shared blackboard" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" merge MT-TEST --project myproj
+assert_success "mini-task merge is idempotent on repeated run" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" merge MT-TEST --project myproj
+
+if grep -qF '### Slice MT-001' "$git_proj/worklogs/MT-TEST/05-impl-log.md" &&
+   grep -qF 'Peer review:** reviewer-mt-001' "$git_proj/worklogs/MT-TEST/05-impl-log.md" &&
+   grep -qF 'Test matrix:** valid=2 passed' "$git_proj/worklogs/MT-TEST/05-impl-log.md" &&
+   [[ "$(grep -cF -- '- [MT-001] reuse parseId helper' "$git_proj/worklogs/MT-TEST/shared-context.md")" -eq 1 ]]; then
+  ok "mini-task merge records peer review, test matrix, avoids duplicate blackboard entries"
+else
+  bad "mini-task merge records peer review, test matrix, avoids duplicate blackboard entries"
+fi
+
+# Verify Slice is placed BEFORE ## Coverage map (not after ## G6)
+slice_line="$(grep -n '^### Slice MT-001' "$git_proj/worklogs/MT-TEST/05-impl-log.md" | head -1 | cut -d: -f1)"
+cov_line="$(grep -n '^## Coverage map' "$git_proj/worklogs/MT-TEST/05-impl-log.md" | head -1 | cut -d: -f1)"
+if [[ -n "$slice_line" && -n "$cov_line" && "$slice_line" -lt "$cov_line" ]]; then
+  ok "mini-task merge places slices inside ## Slice log before ## Coverage map"
+else
+  bad "mini-task merge places slices inside ## Slice log before ## Coverage map"
+fi
+
+assert_success "G6 passes when all mini-task packets pass peer review, test matrix, and disjoint check" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" MT-TEST --project myproj --min G6
+
+# Hardened hook-guard compound git push, quote safety, and Trivial:no guard
+hook_compound_push="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m ok && /usr/bin/git push origin HEAD"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_compound_push" | grep -q '"decision":"ask"' && ok "hook-guard catches compound && /usr/bin/git push" || bad "hook-guard catches compound && /usr/bin/git push"
+
+hook_quoted_semi="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m \\"feat; git push origin HEAD\\""}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$hook_quoted_semi" == '{"decision":"allow"}' ]] && ok "hook-guard ignores quoted '; git push' inside commit message" || bad "hook-guard ignores quoted '; git push' inside commit message"
+
+# experience-log empty gap does not shift last_evidence into last_gap
+exp_gap_dir="$tmp_root/exp-empty-gap"
+mkdir -p "$exp_gap_dir"
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_gap_dir" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project p1 --ticket T1 --pattern g8-fail --evidence /tmp/ev1.md
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_gap_dir" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project p2 --ticket T2 --pattern g8-fail --evidence /tmp/ev2.md
+exp_gap_json="$(DEV_WORKFLOW_EXPERIENCE_DIR="$exp_gap_dir" "$ROOT/bin/experience-log.sh" summary --min-count 2 --json)"
+if printf '%s' "$exp_gap_json" | grep -q '"last_gap":""' && printf '%s' "$exp_gap_json" | grep -q '"last_evidence":"/tmp/ev2.md"'; then
+  ok "experience-log preserves empty gap without column shift"
+else
+  bad "experience-log preserves empty gap without column shift"
+fi
+
+# G7 rejects arbitrary unresolved status like WONTFIX & G9 handles colon query & Unicode confirm
+cp -R "$tmp_root/workspaces/demo/worklogs/AUDIT-PASS" "$tmp_root/workspaces/demo/worklogs/HARDEN-1"
+find "$tmp_root/workspaces/demo/worklogs/HARDEN-1" -type f -name '*.md' -exec sed -i.bak 's/AUDIT-PASS/HARDEN-1/g' {} \;
+sed -i.bak 's/CONFIRM G3: HARDEN-1 alice/CONFIRM G3: HARDEN-1 Nguyễn Minh/' "$tmp_root/workspaces/demo/worklogs/HARDEN-1/INDEX.md" "$tmp_root/workspaces/demo/worklogs/HARDEN-1/03b-human-confirm.md"
+sed -i.bak 's/AUDIT CONFIRM: HARDEN-1 alice/AUDIT CONFIRM: HARDEN-1 Nguyễn Minh/' "$tmp_root/workspaces/demo/worklogs/HARDEN-1/08-semantic-audit.md"
+sed -i.bak 's/Dashboard or log query:.*$/Dashboard or log query: service:api env:prod status:500/' "$tmp_root/workspaces/demo/worklogs/HARDEN-1/07-ship.md"
+find "$tmp_root/workspaces/demo/worklogs/HARDEN-1" -name '*.bak' -delete
+assert_success "AUDIT/G9 accept Unicode human names and colon-separated Dashboard log query" \
+  "$CHECK" HARDEN-1 --project demo --min AUDIT
+
+assert_output "hook-session emits SessionStart Harness² activation injectSteps" \
+  '"injectSteps".*Harness.*agent is active' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" bash -c 'printf '\''{"cwd":"%s"}'\'' "$2" | "$1/bin/hook-session.sh"' _ "$ROOT" "$real_repo"
+
+# 16. Zero python3 invocations in bin/ or tests/
+if ! grep -rnE '(^|[[:space:]]|`)python3[[:space:]]+-[[:space:]c]' "$ROOT/bin" "$ROOT/tests" >/dev/null 2>&1 &&
+   ! grep -rn 'python3' "$ROOT/bin" >/dev/null 2>&1; then
+  ok "zero python3 invocations remain in bin/ or tests/"
+else
+  bad "zero python3 invocations remain in bin/ or tests/"
+fi
+
+# 17. Hardened fixes: Claude hooks, hook-stop without 05-impl-log, mini-task verify/route/collision, check-gates G1/G7/G8
+hook_cc_session="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+printf '%s' "$hook_cc_session" | grep -q '"hookSpecificOutput"' && ok "hook-session emits Claude hookSpecificOutput when Claude payload detected" || bad "hook-session emits Claude hookSpecificOutput when Claude payload detected"
+
+assert_output "mini-task route ignores ambient CODEX_HOME and selects solo-inline for 2-task med P1" \
+  '"host":"agy".*"dispatch":"solo-inline"' \
+  env -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_ENTRYPOINT -u DEV_WORKFLOW_HOST CODEX_HOME="/tmp/codex-home" "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --tasks 2 --avg-lines 30 --json
+
+mt_res_dir="$tmp_root/mt-verify-fix"
+mkdir -p "$mt_res_dir"
+cp "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" "$mt_res_dir/MT-001.md"
+sed -i.bak 's/- \*\*Review findings:\*\* none/- **Review findings:** fixed OPEN P1 null guard (FIXED)/' "$mt_res_dir/MT-001.md"
+rm -f "$mt_res_dir/MT-001.md.bak"
+assert_success "mini-task verify accepts resolved 'fixed OPEN P1 (FIXED)' findings note" \
+  "$ROOT/bin/mini-task.sh" verify "$mt_res_dir/MT-001.md"
+
+cp "$mt_res_dir/MT-001.md" "$mt_res_dir/MT-002.md"
+sed -i.bak 's/MT-001/MT-002/g; s|src/a.ts, tests/a.test.ts|./src/a.ts#L1-20, tests/b.test.ts|' "$mt_res_dir/MT-002.md"
+rm -f "$mt_res_dir/MT-002.md.bak"
+assert_failure_output "mini-task verify-dir catches normalized same-wave Owned files collision" \
+  'ownership conflict' \
+  "$ROOT/bin/mini-task.sh" verify-dir "$mt_res_dir"
+
+rm -f "$git_proj/worklogs/HOOK-1/05-impl-log.md"
+git -C "$real_repo" checkout -q feat/HOOK-1-fix-login
+printf 'dirty-no-impl\n' >>"$real_repo/app.txt"
+hook_stop_noimpl="$(printf '{"terminationReason":"NO_TOOL_CALL","continuationActive":false,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+printf '%s' "$hook_stop_noimpl" | grep -q '"decision":"continue"' && ok "hook-stop catches dirty code even when 05-impl-log.md is missing" || bad "hook-stop catches dirty code even when 05-impl-log.md is missing"
+git -C "$real_repo" checkout -q -- app.txt
+
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/G7-UI-PARTIAL"
+mv "$git_proj/worklogs/G7-UI-PARTIAL/junit-SHA-REAL.xml" "$git_proj/worklogs/G7-UI-PARTIAL/junit-G7-UI-PARTIAL.xml"
+find "$git_proj/worklogs/G7-UI-PARTIAL" -type f -name '*.md' -exec sed -i.bak 's/SHA-REAL/G7-UI-PARTIAL/g' {} \;
+sed -i.bak 's/☐ No/☑ Yes/' "$git_proj/worklogs/G7-UI-PARTIAL/02-spec.md"
+printf '\n## QA handoff\n| ID | Field | Oracle type | Oracle value |\n|---|---|---|---|\n| AC-01 | Submit | expected_text | ok |\n## UI states\n| Happy | form | ok |\n' >>"$git_proj/worklogs/G7-UI-PARTIAL/02-spec.md"
+printf '\n## UI checklist\n| State | Verified? | How | Note |\n|---|---|---|---|\n| Happy | ☑ | ok | ok |\n| Empty | ☐ | | |\n' >>"$git_proj/worklogs/G7-UI-PARTIAL/06-review-qa.md"
+rm -f "$git_proj/worklogs/G7-UI-PARTIAL"/*.bak
+assert_failure_output "G7 rejects UI checklist with unchecked rows" \
+  'unchecked UI checklist' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" G7-UI-PARTIAL --project myproj --min G7
+
+# 18. Regression coverage for wave 1-3 fixes and helpers
+# G5 ignores blank ## WAIVE row; G2 rejects TBD; G4 allows "unverified" in task title; G7 rejects NOT FIXED
+cp -R "$git_proj/worklogs/SHA-REAL" "$git_proj/worklogs/WAVE1-GATES"
+mv "$git_proj/worklogs/WAVE1-GATES/junit-SHA-REAL.xml" "$git_proj/worklogs/WAVE1-GATES/junit-WAVE1-GATES.xml"
+find "$git_proj/worklogs/WAVE1-GATES" -type f -name '*.md' -exec sed -i.bak 's/SHA-REAL/WAVE1-GATES/g' {} \;
+rm -f "$git_proj/worklogs/WAVE1-GATES"/*.bak
+cat >"$git_proj/worklogs/WAVE1-GATES/03-qa-log.md" <<'EOF'
+# 03 QA log: WAVE1-GATES
+## Q&A
+| # | claim_id | Agent question | Dev answer | Status |
+|---|---|---|---|---|
+| 1 | C-01 | confirm? | yes | ☑ CONFIRMED |
+## WAIVE
+| claim_id | Reason | Owner | Expiry (YYYY-MM-DD) | PM note? |
+|---|---|---|---|---|
+| | | | | ☐ |
+EOF
+cat >"$git_proj/worklogs/WAVE1-GATES/04-plan.md" <<'EOF'
+# 04 Plan: WAVE1-GATES
+| # | Wave | Task | AC / claim | Depends on | Model tier | Owned files | DoD / test command | Command discovery proof | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | Fix unverified banner copy | AC-01 | — | T2-STD | `app.txt` | `rspec spec/a.rb` | checked existing command | ☐ |
+EOF
+assert_success "G5 ignores blank ## WAIVE row and G4 allows 'unverified' in task description" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" WAVE1-GATES --project myproj --min G5
+
+cp -R "$git_proj/worklogs/WAVE1-GATES" "$git_proj/worklogs/WAVE1-G2-TBD"
+find "$git_proj/worklogs/WAVE1-G2-TBD" -type f -name '*.md' -exec sed -i.bak 's/WAVE1-GATES/WAVE1-G2-TBD/g' {} \;
+rm -f "$git_proj/worklogs/WAVE1-G2-TBD"/*.bak
+cat >"$git_proj/worklogs/WAVE1-G2-TBD/03-clarify-report.md" <<'EOF'
+# 03 Clarify report: WAVE1-G2-TBD
+| claim_id | Type | Source AC | Evidence | Intent source | Proposal | Match? | Decision (verbatim) | Owner | Date |
+|---|---|---|---|---|---|---|---|---|---|
+| C-01 | Bug | AC-01 | a.rb:1 | spec | fix | ☑ NO | TBD | dev | 2026-12-01 |
+EOF
+assert_failure_output "G2 rejects TBD placeholder in Decision column" \
+  'G2 FAIL:.*NO/UNCLEAR' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" WAVE1-G2-TBD --project myproj --min G2
+
+cp -R "$git_proj/worklogs/WAVE1-GATES" "$git_proj/worklogs/WAVE1-G7-NOTFIXED"
+find "$git_proj/worklogs/WAVE1-G7-NOTFIXED" -type f -name '*.md' -exec sed -i.bak 's/WAVE1-GATES/WAVE1-G7-NOTFIXED/g' {} \;
+rm -f "$git_proj/worklogs/WAVE1-G7-NOTFIXED"/*.bak
+cat >>"$git_proj/worklogs/WAVE1-G7-NOTFIXED/06-review-qa.md" <<'EOF'
+
+## Code review findings
+| ID | Sev | Class | Location | Evidence | Risk | Fix proposal | Status |
+|---|---|---|---|---|---|---|---|
+| R-01 | P1 | missing | a.rb:1 | nil | 500 | guard | NOT FIXED |
+EOF
+assert_failure_output "G7 rejects 'NOT FIXED' finding status" \
+  'G7 FAIL:.*still OPEN' \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$CHECK" WAVE1-G7-NOTFIXED --project myproj --min G7
+
+# AUDIT accepts N/A pairs with REASON without fake quotes, and G9 accepts Standard CI for P1 without migration/flag
+cp -R "$tmp_root/workspaces/demo/worklogs/AUDIT-PASS" "$tmp_root/workspaces/demo/worklogs/AUDIT-NA-CLEAN"
+find "$tmp_root/workspaces/demo/worklogs/AUDIT-NA-CLEAN" -type f -name '*.md' -exec sed -i.bak 's/AUDIT-PASS/AUDIT-NA-CLEAN/g' {} \;
+rm -f "$tmp_root/workspaces/demo/worklogs/AUDIT-NA-CLEAN"/*.bak
+{
+  echo '# 08 Semantic audit'
+  for pair in 1 2 3 4 7; do
+    echo "### C$pair — pair"
+    echo 'SIDE A: "specific source evidence A"'
+    echo 'SIDE B: "specific source evidence B"'
+    echo '☑ COHERENT'
+    echo '**REASON:** both quoted sides agree cleanly'
+  done
+  for pair in 5 6 8; do
+    echo "### C$pair — na pair"
+    echo '☑ N/A'
+    echo '**REASON:** Has migration or flag or findings absent in this ticket'
+  done
+  echo 'AUDIT CONFIRM: AUDIT-NA-CLEAN Human 2026-08-14'
+  echo '☑ PASS'
+} >"$tmp_root/workspaces/demo/worklogs/AUDIT-NA-CLEAN/08-semantic-audit.md"
+cat >"$tmp_root/workspaces/demo/worklogs/AUDIT-NA-CLEAN/07-ship.md" <<'EOF'
+# 07 Ship: AUDIT-NA-CLEAN
+- **Has migration?** ☑ No
+- **Flag name / N/A:** N/A — standard release
+### Canary / soak
+- **Canary %:** Standard CI rollout (no flag/migration)
+- **Soak time before 100%:** Standard CI rollout (30m monitor)
+### Monitor / alert / SLO
+- **Dashboard or log query:** service:api env:prod status:500
+- **Alert / owner on-call:** @backend-oncall
+- **SLO / error-budget note:** 99.9% availability
+### Rollback
+- **Rollback steps:** revert commit abcdef1234567890
+EOF
+assert_success "AUDIT allows N/A pairs without fake quotes and G9 allows Standard CI rollout on P1" \
+  "$CHECK" AUDIT-NA-CLEAN --project demo --min AUDIT
+
+# mini-task route, verify security=0 / FIXED; OPEN, and dag-check
+assert_output "mini-task route returns solo-inline for tasks=1 and repos=2 triggers parallel-workers" \
+  '"dispatch":"solo-inline"' \
+  "$ROOT/bin/mini-task.sh" route --risk P1 --tasks 1 --json
+assert_output "mini-task route triggers parallel-workers for repos=2" \
+  '"dispatch":"parallel-workers"' \
+  "$ROOT/bin/mini-task.sh" route --risk P1 --tasks 2 --repos 2 --json
+
+mt_sec0="$tmp_root/mt-sec0"
+mkdir -p "$mt_sec0"
+cp "$mt_res_dir/MT-001.md" "$mt_sec0/MT-001.md"
+sed -i.bak 's/security=1 passed/security=0 passed/' "$mt_sec0/MT-001.md"
+rm -f "$mt_sec0/MT-001.md.bak"
+assert_failure "mini-task verify rejects security=0 in Test matrix" \
+  "$ROOT/bin/mini-task.sh" verify "$mt_sec0/MT-001.md"
+
+cp "$mt_res_dir/MT-001.md" "$mt_sec0/MT-002.md"
+sed -i.bak 's/Review findings:\*\* fixed OPEN P1 null guard (FIXED)/Review findings:** R-01 FIXED; R-02 OPEN/' "$mt_sec0/MT-002.md"
+rm -f "$mt_sec0/MT-002.md.bak"
+assert_failure "mini-task verify rejects mixed 'R-01 FIXED; R-02 OPEN'" \
+  "$ROOT/bin/mini-task.sh" verify "$mt_sec0/MT-002.md"
+
+dag_ok="$tmp_root/plan-ok.md"
+dag_bad="$tmp_root/plan-cycle.md"
+cat >"$dag_ok" <<'EOF'
+| # | Wave | Task | AC / claim | Depends on | Model tier | Owned files | DoD / test command | Command discovery proof | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | schema | AC-01 | — | T2-STD | `db.sql` | `test` | checked | ☐ |
+| 2 | 2 | api | AC-02 | 1 | T2-STD | `api.ts` | `test` | checked | ☐ |
+EOF
+cat >"$dag_bad" <<'EOF'
+| # | Wave | Task | AC / claim | Depends on | Model tier | Owned files | DoD / test command | Command discovery proof | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | a | AC-01 | 2 | T2-STD | `a.ts` | `test` | checked | ☐ |
+| 2 | 1 | b | AC-02 | 1 | T2-STD | `b.ts` | `test` | checked | ☐ |
+EOF
+assert_success "mini-task dag-check passes valid DAG" "$ROOT/bin/mini-task.sh" dag-check "$dag_ok"
+assert_failure "mini-task dag-check catches cycle and wave inversion" "$ROOT/bin/mini-task.sh" dag-check "$dag_bad"
+
+# worklog-init + hook-guard bash -c + nested cwd string safety + diff-hygiene
+assert_success "worklog-init initializes ticket skeleton and .active-ticket" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-1 --project myproj --type Bug --risk P1 --ui no
+if [[ -f "$git_proj/worklogs/INIT-1/02-spec.md" ]] && grep -q '☑ Bug' "$git_proj/worklogs/INIT-1/02-spec.md" && [[ "$(head -1 "$git_proj/worklogs/.active-ticket")" == "INIT-1" ]]; then
+  ok "worklog-init pre-ticks Type/Risk/UI and sets .active-ticket"
+else
+  bad "worklog-init pre-ticks Type/Risk/UI and sets .active-ticket"
+fi
+
+git -C "$real_repo" checkout -q feat/HOOK-1-fix-login
+hook_bash_c="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"bash -c \\"git push origin HEAD\\""}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_bash_c" | grep -q '"decision":"ask"' && ok "hook-guard catches bash -c git push" || bad "hook-guard catches bash -c git push"
+
+printf 'it.only("x", () => {});\n' >"$real_repo/foo.test.js"
+git -C "$real_repo" add foo.test.js
+git -C "$real_repo" commit -q -m "add focused test"
+assert_failure "diff-hygiene catches focused test in commit range" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$real_repo" --range HEAD~1..HEAD
+git -C "$real_repo" reset -q --hard HEAD~1
+
+# 18. Follow-up fixes: shared Trivial detection, nested bash -c, mini-task GREEN/DAG/merge/verify-dir,
+#     experience-log --min-tickets, worklog-init validation, check-gates evidence/AUDIT hardening.
+triv_dir="$tmp_root/trivial-cases"
+mkdir -p "$triv_dir"
+triv_case() {
+  local name="$1" expect="$2" line="$3"
+  printf '# Worklog INDEX\n- **Risk:** ☑ P2\n%s\n' "$line" >"$triv_dir/INDEX.md"
+  if bash -c 'source "$1/bin/lib/trivial.sh"; dw_index_is_trivial "$2"' _ "$ROOT" "$triv_dir/INDEX.md"; then
+    [[ "$expect" == yes ]] && ok "$name" || bad "$name"
+  else
+    [[ "$expect" == no ]] && ok "$name" || bad "$name"
+  fi
+}
+triv_case "trivial: canonical plain line qualifies" yes '- Trivial: typo fix, duplicate-scan clean, Risk=P2'
+triv_case "trivial: canonical bold line qualifies" yes '- **Trivial:** typo fix, duplicate-scan clean, Risk=P2'
+triv_case "trivial: bold 'no' is rejected" no '- **Trivial:** no'
+triv_case "trivial: bold TBD is rejected" no '- **Trivial:** TBD'
+triv_case "trivial: empty bold value is rejected" no '- **Trivial:**'
+triv_case "trivial: template placeholder is rejected" no '- Trivial: <description>, duplicate-scan clean, Risk=P2'
+triv_case "trivial: missing duplicate-scan clean is rejected" no '- Trivial: changed button color'
+
+hook_nested="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"bash -c \\"git add . && git push origin HEAD\\""}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hook_nested" | grep -q '"decision":"ask"' && ok "hook-guard splits bash -c 'git add . && git push'" || bad "hook-guard splits bash -c 'git add . && git push'"
+
+mt_green="$tmp_root/mt-green"
+mkdir -p "$mt_green"
+for v in 'broken' '10 failed, 2 passed' 'not ok 1 - login'; do
+  cp "$mt_res_dir/MT-001.md" "$mt_green/MT-001.md"
+  DW_V="$v" awk '/GREEN result:/ { print "- **GREEN result:** " ENVIRON["DW_V"]; next } { print }' "$mt_res_dir/MT-001.md" >"$mt_green/MT-001.md"
+  assert_failure "mini-task verify rejects GREEN result '$v'" "$ROOT/bin/mini-task.sh" verify "$mt_green/MT-001.md"
+done
+awk '/GREEN result:/ { print "- **GREEN result:** 12 passed, 0 failed"; next } { print }' "$mt_res_dir/MT-001.md" >"$mt_green/MT-001.md"
+assert_success "mini-task verify accepts GREEN result '12 passed, 0 failed'" "$ROOT/bin/mini-task.sh" verify "$mt_green/MT-001.md"
+
+dag_sections="$tmp_root/plan-sections.md"
+cat >"$dag_sections" <<'EOF'
+## Tasks
+
+| # | Wave | Task | AC / claim | Depends on | Status |
+|---|---|---|---|---|---|
+| 1 | 1 | schema | AC-01 | — | ☐ |
+| 2 | 2 | api | AC-02 | 1 | ☐ |
+
+## Regression matrix (touched modules)
+
+| Legacy module / flow | Repo | Test command | In plan? |
+|---|---|---|---|
+| login | api | `npm test` | ☑ |
+
+## Coverage gap (before Build — print)
+
+| AC / claim | Has task? | Note |
+|---|---|---|
+| AC-01 | ☑ | |
+| AC-01 | ☑ | duplicate AC row is fine outside ## Tasks |
+EOF
+assert_success "mini-task dag-check stops parsing at the next ## section" "$ROOT/bin/mini-task.sh" dag-check "$dag_sections"
+
+mt_impl="$git_proj/worklogs/MT-TEST/05-impl-log.md"
+sed -i.bak 's/- \*\*GREEN result:\*\* PASS — 7 passed/- **GREEN result:** PASS — 9 passed/' "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md"
+rm -f "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md.bak"
+env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/mini-task.sh" merge MT-TEST --project myproj >/dev/null 2>&1 || true
+if [[ "$(grep -c '^### Slice MT-001 ' "$mt_impl")" -eq 1 ]] && grep -qF 'PASS — 9 passed' "$mt_impl" &&
+   ! grep -qF 'PASS — 7 passed' "$mt_impl" && [[ "$(grep -c '(MT-001) |' "$mt_impl")" -eq 1 ]]; then
+  ok "mini-task merge replaces a stale slice and coverage row on re-merge"
+else
+  bad "mini-task merge replaces a stale slice and coverage row on re-merge"
+fi
+
+mt_vd="$tmp_root/mt-verify-dir-fail"
+mkdir -p "$mt_vd"
+cp "$mt_res_dir/MT-001.md" "$mt_vd/MT-001.md"
+sed 's/MT-001/MT-002/g; s/- \*\*Reviewer agent:\*\* reviewer-mt-002/- **Reviewer agent:** self/; s/- \*\*Reviewer agent:\*\* reviewer-mt-001/- **Reviewer agent:** self/' "$mt_res_dir/MT-001.md" >"$mt_vd/MT-002.md"
+assert_failure_output "mini-task verify-dir still reports ownership conflict from a failing packet" \
+  'ownership conflict' "$ROOT/bin/mini-task.sh" verify-dir "$mt_vd"
+
+exp_tk="$tmp_root/exp-min-tickets"
+mkdir -p "$exp_tk"
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tk" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project p1 --ticket T1 --pattern g6-fail
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tk" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project p1 --ticket T1 --pattern g6-fail
+assert_output "experience-log --min-tickets 2 ignores repeats inside one ticket" 'no pattern meets' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tk" "$ROOT/bin/experience-log.sh" summary --min-tickets 2
+DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tk" "$ROOT/bin/experience-log.sh" record --kind gate_fail --project p1 --ticket T2 --pattern g6-fail
+assert_output "experience-log --min-tickets 2 reports a pattern seen in two tickets" 'g6-fail' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$exp_tk" "$ROOT/bin/experience-log.sh" summary --min-tickets 2
+
+assert_success "worklog-init normalizes --type bug" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-2 --project myproj --type bug --risk p2
+grep -q '☑ Bug' "$git_proj/worklogs/INIT-2/02-spec.md" && ok "worklog-init ticks normalized Type" || bad "worklog-init ticks normalized Type"
+assert_failure "worklog-init rejects unknown --type" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-3 --project myproj --type hotfix
+assert_failure "worklog-init rejects unknown --risk" \
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-3 --project myproj --risk P5
+
+demo_wl="$tmp_root/workspaces/demo/worklogs"
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$demo_wl/G8-SCOPE"
+find "$demo_wl/G8-SCOPE" -type f -name '*.md' -exec sed -i.bak 's/PASS-G8/G8-SCOPE/g' {} \;
+sed -i.bak 's/^| AC-01 | test_ac01:1 .*$/| AC-01 | | | |/' "$demo_wl/G8-SCOPE/06b-test-evidence.md"
+find "$demo_wl/G8-SCOPE" -name '*.bak' -delete
+assert_failure_output "G8 ignores screenshot rows when Assertion evidence is blank" \
+  'assertion evidence' "$CHECK" G8-SCOPE --project demo --min G8
+
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$demo_wl/G8-LEDGER"
+find "$demo_wl/G8-LEDGER" -type f -name '*.md' -exec sed -i.bak 's/PASS-G8/G8-LEDGER/g' {} \;
+sed -i.bak 's/^| `rspec test_ac01` |/| TBD |/' "$demo_wl/G8-LEDGER/06b-test-evidence.md"
+find "$demo_wl/G8-LEDGER" -name '*.bak' -delete
+assert_failure "G8 rejects placeholder command in executed-command ledger" \
+  "$CHECK" G8-LEDGER --project demo --min G8
+
+cp -R "$demo_wl/AUDIT-PASS" "$demo_wl/AUDIT-NA"
+find "$demo_wl/AUDIT-NA" -type f -name '*.md' -exec sed -i.bak 's/AUDIT-PASS/AUDIT-NA/g' {} \;
+DW_P=2 awk '
+  /^#{2,3}[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
+  in_p && /☑ COHERENT/ { sub(/☑ COHERENT/, "☑ N/A") }
+  { print }
+' "$demo_wl/AUDIT-NA/08-semantic-audit.md" >"$demo_wl/AUDIT-NA/08.tmp" && mv "$demo_wl/AUDIT-NA/08.tmp" "$demo_wl/AUDIT-NA/08-semantic-audit.md"
+find "$demo_wl/AUDIT-NA" -name '*.bak' -delete
+assert_failure_output "AUDIT rejects C2 N/A when 04-plan.md exists" \
+  'C2 cannot be N/A' "$CHECK" AUDIT-NA --project demo --min AUDIT
+
+audit_na_pair() {
+  local dst="$1" pair="$2"
+  cp -R "$demo_wl/AUDIT-PASS" "$demo_wl/$dst"
+  find "$demo_wl/$dst" -type f -name '*.md' -exec sed -i.bak "s/AUDIT-PASS/$dst/g" {} \;
+  find "$demo_wl/$dst" -name '*.bak' -delete
+  DW_P="$pair" awk '
+    /^#{2,3}[[:space:]]+C[0-9]/ { in_p = ($0 ~ ("C" ENVIRON["DW_P"] "([[:space:]]|[[:punct:]]|$)")) }
+    in_p && /☑ COHERENT/ { sub(/☑ COHERENT/, "☑ N/A") }
+    { print }
+  ' "$demo_wl/$dst/08-semantic-audit.md" >"$demo_wl/$dst/08.tmp" && mv "$demo_wl/$dst/08.tmp" "$demo_wl/$dst/08-semantic-audit.md"
+}
+audit_na_pair AUDIT-FLAG 6
+sed -i.bak 's/^- \*\*Flag name \/ N\/A:\*\* N\/A$/- **Flag name \/ N\/A:** checkout_v2/' "$demo_wl/AUDIT-FLAG/07-ship.md"
+rm -f "$demo_wl/AUDIT-FLAG/07-ship.md.bak"
+assert_failure_output "AUDIT rejects C6 N/A when 07-ship.md names a real flag under the 'Flag name / N/A:' label" \
+  'C6 cannot be N/A' "$CHECK" AUDIT-FLAG --project demo --min AUDIT
+audit_na_pair AUDIT-NOFLAG 6
+assert_success "AUDIT accepts C6 N/A when 07-ship.md flag value is N/A" \
+  "$CHECK" AUDIT-NOFLAG --project demo --min AUDIT
+
+cp -R "$FIXTURES/workspaces/demo/worklogs/PASS-G8" "$demo_wl/G8-SHA"
+find "$demo_wl/G8-SHA" -type f -name '*.md' -exec sed -i.bak 's/PASS-G8/G8-SHA/g; s/| Commit SHA | abcdef1234567890 |/| Commit SHA | abcdef1 (old) |/' {} \;
+find "$demo_wl/G8-SHA" -name '*.bak' -delete
+assert_failure_output "G8 rejects a Commit SHA with trailing text" \
+  'Commit SHA missing/invalid' "$CHECK" G8-SHA --project demo --min G8
+
+# 19. Priority-3 guards: diff-hygiene test integrity, per-ticket telemetry, negative control.
+dh_repo="$tmp_root/dh-repo"
+mkdir -p "$dh_repo/tests/unit"
+git -C "$dh_repo" init -q
+printf 'it("a", () => { expect(1).toBe(1) });\nit("b", () => { expect(2).toBe(2) });\n' >"$dh_repo/tests/unit/a.test.js"
+printf 'notes\n' >"$dh_repo/README.md"
+git -C "$dh_repo" add -A
+git -C "$dh_repo" -c user.email=t@example.com -c user.name=t commit -q -m init
+dh_case() { printf '%s\n' "$2" >"$dh_repo/tests/unit/a.test.js"; }
+dh_case x 'it.only("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+assert_failure_output "diff-hygiene catches .only inside a nested tests/ directory" 'focused-test' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+dh_case x 'it.skip("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+assert_failure_output "diff-hygiene fails a newly skipped test" 'skipped-test' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => {});'
+assert_output "diff-hygiene warns on a net removed assertion" 'PASS' "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+grep -q 'removed-assertion' /tmp/dev-workflow-test.err && ok "diff-hygiene names the removed assertion" || bad "diff-hygiene names the removed assertion"
+assert_failure_output "diff-hygiene --strict fails a net removed assertion" 'removed-assertion' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+dh_case x 'it("a", () => { expect(3).toBe(3) });
+it("b", () => { expect(2).toBe(2) });'
+assert_success "diff-hygiene --strict allows an edited (not removed) assertion" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });
+// @ts-ignore'
+assert_failure_output "diff-hygiene --strict fails a new @ts-ignore" 'suppression' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+git -C "$dh_repo" checkout -q -- tests/unit/a.test.js
+printf 'Avoid @ts-ignore and it.skip( in docs examples\n' >>"$dh_repo/README.md"
+assert_success "diff-hygiene --strict ignores patterns quoted in markdown" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --strict
+
+exp_one="$tmp_root/exp-one-ticket"
+mkdir -p "$exp_one"
+for t in T9 T9 T8; do
+  DEV_WORKFLOW_EXPERIENCE_DIR="$exp_one" "$ROOT/bin/experience-log.sh" record --kind fix_loop --project p1 --ticket "$t" --pattern loop
+done
+assert_output "experience-log summary --ticket counts only that ticket" '^2[[:space:]]+1[[:space:]]+1[[:space:]]+fix_loop' \
+  env DEV_WORKFLOW_EXPERIENCE_DIR="$exp_one" "$ROOT/bin/experience-log.sh" summary --ticket T9
+
+mt_neg="$tmp_root/mt-negctl"
+mkdir -p "$mt_neg"
+awk '/GREEN result:/ { print; print "- **Negative control:** <guard removed -> RED -> restored -> GREEN>"; next } { print }' \
+  "$mt_res_dir/MT-001.md" >"$mt_neg/MT-001.md"
+assert_failure_output "mini-task verify rejects a placeholder Negative control" 'Negative control' \
+  "$ROOT/bin/mini-task.sh" verify "$mt_neg/MT-001.md"
+awk '/GREEN result:/ { print; print "- **Negative control:** removed tenant guard -> RED (403 expected, got 200) -> restored -> GREEN"; next } { print }' \
+  "$mt_res_dir/MT-001.md" >"$mt_neg/MT-001.md"
+assert_success "mini-task verify accepts a recorded Negative control" \
+  "$ROOT/bin/mini-task.sh" verify "$mt_neg/MT-001.md"
+
+# --- Review hardening (Claude hook schema, eval syntax, hygiene false +/-, matrix word bound) ---
+hook_cc_stop_loop="$(printf '{"hook_event_name":"Stop","stop_hook_active":true,"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-stop.sh")"
+[[ "$hook_cc_stop_loop" == '{}' ]] && ok "hook-stop never loops on Claude Code stop_hook_active" || bad "hook-stop never loops on Claude Code stop_hook_active"
+
+grep -q 'for sh_file in' "$ROOT/bin/evolve-eval.sh" && ok "evolve-eval syntax-checks each script (bash -n a b only parses a)" || bad "evolve-eval syntax-checks each script (bash -n a b only parses a)"
+
+dh_case x 'it("a", () => { expect(1).toBe(1) });
+it("b", () => { expect(2).toBe(2) });'
+mkdir -p "$dh_repo/src"
+printf 'model.fit(X, y)\nbenefit(1)\n' >"$dh_repo/src/train.py"
+git -C "$dh_repo" add src/train.py
+assert_success "diff-hygiene does not flag model.fit( as a focused test" \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+git -C "$dh_repo" rm -qf src/train.py
+printf 'KEY="AKIAABCDEFGHIJKLMNOP"\n' >"$dh_repo/tests/install.sh"
+git -C "$dh_repo" add tests/install.sh
+assert_failure_output "diff-hygiene secret-scans tests/install.sh outside the plugin repo" 'secret' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo" --staged
+git -C "$dh_repo" rm -q --cached tests/install.sh
+assert_failure_output "diff-hygiene scans untracked new files by default" 'secret' \
+  "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+rm -f "$dh_repo/tests/install.sh"
+
+mt_vm="$tmp_root/mt-valid-word"
+mkdir -p "$mt_vm"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** invalid=2 passed; edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_vm/MT-001.md"
+assert_failure_output "mini-task verify requires a valid case (invalid does not count)" 'Test matrix' \
+  "$ROOT/bin/mini-task.sh" verify "$mt_vm/MT-001.md"
+assert_output "mini-task route auto-detects Claude Code via CLAUDE_CODE_CHILD_SESSION" '"host":"claude"' \
+  env -u DEV_WORKFLOW_HOST -u CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_CHILD_SESSION=1 "$ROOT/bin/mini-task.sh" route --json
+
+# hook-guard secret scan: both host schemas, Trivial lane, and commit -a (unstaged tracked edits)
+hs_tracked="$(git -C "$real_repo" ls-files | head -1)"
+git -C "$real_repo" checkout -q -b feat/HOOKS-1-secret
+mkdir -p "$git_proj/worklogs/HOOKS-1" "$git_proj/worklogs/HOOKT-1"
+cp "$git_proj/worklogs/SHA-REAL"/*.md "$git_proj/worklogs/HOOKS-1/"
+printf 'k="AKIAABCDEFGHIJKLMNOP"\n' >"$real_repo/hs-secret.txt"
+git -C "$real_repo" add hs-secret.txt
+hs_cc="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_cc" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard asks on staged secret (Claude schema)" || bad "hook-guard asks on staged secret (Claude schema)"
+hs_agy="$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m x"}},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_agy" | grep -q '"decision":"ask".*secret' && ok "hook-guard asks on staged secret (Antigravity schema)" || bad "hook-guard asks on staged secret (Antigravity schema)"
+git -C "$real_repo" checkout -q -b feat/HOOKT-1-typo
+printf '# HOOKT-1\n- ☑ P2\n- Trivial: typo fix, duplicate-scan clean, Risk=P2\n' >"$git_proj/worklogs/HOOKT-1/INDEX.md"
+hs_triv="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_triv" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard secret scan still runs on a Trivial P2 ticket" || bad "hook-guard secret scan still runs on a Trivial P2 ticket"
+git -C "$real_repo" rm -q --cached hs-secret.txt && rm -f "$real_repo/hs-secret.txt"
+printf 'k="AKIAABCDEFGHIJKLMNOP"\n' >>"$real_repo/$hs_tracked"
+hs_am="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git commit -am x"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$hs_am" | grep -q '"permissionDecision":"ask".*secret' && ok "hook-guard scans unstaged tracked edits on commit -am" || bad "hook-guard scans unstaged tracked edits on commit -am"
+git -C "$real_repo" checkout -q -- "$hs_tracked"
+mkdir -p "$dh_repo/worklogs/X-1"
+printf 'Review note: found it.only( and debugger; in a.js\n' >"$dh_repo/worklogs/X-1/06-review-qa.md"
+assert_success "diff-hygiene skips untracked worklog notes" "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
+rm -rf "$dh_repo/worklogs"
+
+# --- Round-2 hardening: session gating, branch-bound .active-ticket, matrix wording, builder!=reviewer, P0/P1 negative control, strict budget
+hs_out_repo="$tmp_root/not-a-workflow-repo"
+mkdir -p "$hs_out_repo" && git -C "$hs_out_repo" init -q
+hs_silent="$(cd "$hs_out_repo" && printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$hs_out_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+[[ "$hs_silent" == '{}' ]] && ok "hook-session stays silent outside a dev-workflow repo" || bad "hook-session stays silent outside a dev-workflow repo"
+hs_active="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+printf '%s' "$hs_active" | grep -q 'additionalContext' && ok "hook-session activates in a repo declared by PROJECT.md" || bad "hook-session activates in a repo declared by PROJECT.md"
+hs_forced="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$hs_out_repo" | DEV_WORKFLOW_HARNESS_ALWAYS=1 DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+printf '%s' "$hs_forced" | grep -q 'additionalContext' && ok "hook-session DEV_WORKFLOW_HARNESS_ALWAYS=1 opts back in" || bad "hook-session DEV_WORKFLOW_HARNESS_ALWAYS=1 opts back in"
+
+at_file="$git_proj/worklogs/.active-ticket"
+at_saved="$(cat "$at_file" 2>/dev/null || true)"
+git -C "$real_repo" checkout -q -B main
+printf 'HOOK-1\n' >"$at_file"
+at_main="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$at_main" == '{}' ]] && ok "legacy .active-ticket never gates pushes on main" || bad "legacy .active-ticket never gates pushes on main"
+git -C "$real_repo" checkout -q -B chore/cleanup
+printf 'HOOK-1\nbranch: feat/other\n' >"$at_file"
+at_other="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$at_other" == '{}' ]] && ok ".active-ticket recorded for another branch does not apply" || bad ".active-ticket recorded for another branch does not apply"
+printf 'HOOK-1\nbranch: chore/cleanup\n' >"$at_file"
+at_same="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$at_same" | grep -q '"permissionDecision":"ask"' && ok ".active-ticket on its own branch still gates pushes" || bad ".active-ticket on its own branch still gates pushes"
+printf '%s\n' "$at_saved" >"$at_file"
+(cd "$real_repo" && env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-2 --project myproj >/dev/null 2>&1)
+grep -qx 'branch: chore/cleanup' "$at_file" && [[ "$(head -1 "$at_file")" == "INIT-2" ]] && ok "worklog-init records the branch in .active-ticket" || bad "worklog-init records the branch in .active-ticket"
+
+mt_r2="$tmp_root/mt-round2"
+mkdir -p "$mt_r2"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=2 passed (rejects failed login); edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_success "mini-task verify accepts 'failed' inside a case description" "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=2 passed; edge: TODO; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects 'edge: TODO'" 'Test matrix' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=1 failed; edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects 'invalid=1 failed'" 'Test matrix' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+mt_rev="$(_mt_rev() { sed -nE 's/^- \*\*Reviewer agent:\*\*[[:space:]]*//p' "$mt_res_dir/MT-001.md" | head -1; }; _mt_rev)"
+awk -v r="$mt_rev" '/Reviewer agent:/ { print "- **Builder agent:** " r } { print }' "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects Builder agent == Reviewer agent" 'Builder agent' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+mkdir -p "$mt_r2/p1/mini-tasks"
+printf '# T\n- Risk: ☑ P1\n' >"$mt_r2/p1/INDEX.md"
+grep -v 'Negative control' "$mt_res_dir/MT-001.md" >"$mt_r2/p1/mini-tasks/MT-001.md"
+assert_failure_output "mini-task verify requires a Negative control on a P1 worklog" 'Negative control' "$ROOT/bin/mini-task.sh" verify "$mt_r2/p1/mini-tasks/MT-001.md"
+awk '/GREEN result:/ { print; print "- **Negative control:** N/A"; next } { print }' "$mt_res_dir/MT-001.md" | grep -v 'Negative control:\*\* removed' >"$mt_r2/p1/mini-tasks/MT-001.md"
+assert_failure_output "mini-task verify rejects Negative control N/A on a P1 worklog" 'Negative control' "$ROOT/bin/mini-task.sh" verify "$mt_r2/p1/mini-tasks/MT-001.md"
+
+assert_failure_output "experience-log budget --strict fails an over-budget reference" 'FAIL budget: references/' \
+  env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget --strict
+assert_success "experience-log budget (non-strict) only warns on an over-budget reference" \
+  env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget
+
+# Review fixes: mini-task findings clauses, directory-prefix ownership, commit -a parsing.
+MT_FIX="$(mktemp -d)"
+sed 's/- \*\*Review findings:\*\* none/- **Review findings:** no OPEN P0; P1 remains open/' \
+  "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" >"$MT_FIX/MT-001.md"
+assert_failure_output "mini-task verify checks every clause after a leading 'no OPEN'" \
+  'unresolved OPEN' "$ROOT/bin/mini-task.sh" verify "$MT_FIX/MT-001.md"
+rm -f "$MT_FIX"/*.md
+cp "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" "$MT_FIX/MT-001.md"
+sed -e 's/MT-001/MT-009/g' -e 's#- \*\*Owned files:\*\* .*#- **Owned files:** src/#' \
+  "$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" >"$MT_FIX/MT-009.md"
+assert_failure_output "mini-task verify-dir flags same-wave dir/file ownership overlap" \
+  'ownership conflict.*overlaps' "$ROOT/bin/mini-task.sh" verify-dir "$MT_FIX"
+rm -rf "$MT_FIX"
+
+(
+  source <(sed -n '/^_extract_git_info()/,/^}/p' "$ROOT/bin/hook-guard.sh")
+  chk() { [[ "$(_extract_git_info "$1" | awk -F'\t' '{print $3}')" == "$2" ]]; }
+  chk 'git commit -am "fix all"' 1 && chk 'git -C /tmp commit --all' 1 &&
+    chk 'echo "git commit -a" && git commit -m y' 0 && chk 'ls -la && git commit' 0 &&
+    chk 'git commit -m "-a"' 0 && chk 'git commit -ma' 0
+) && ok "hook-guard reads -a/--all only from the parsed git commit segment" \
+  || bad "hook-guard reads -a/--all only from the parsed git commit segment"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

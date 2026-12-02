@@ -61,7 +61,7 @@ flowchart LR
 `review` と `ship` の間で、`fix` はOPENな指摘がある場合に実行され、`check` はゲートを検証し、
 `clean` はその後worklogをアーカイブする — 完全なシーケンスと各stageの役割:
 [docs/USER-GUIDE.md §3](./docs/USER-GUIDE.md#3-daily-flow-for-one-ticket)。「Trivial」には正確な定義
-がある（Risk=P2、≤1ファイル、≤5行、公開識別子の変更なし、duplicate-scanクリーン）:
+がある（Risk=P2、≤2ファイル、≤15行、公開識別子の変更なし、duplicate-scanクリーン）:
 [docs/USER-GUIDE.md §3.2](./docs/USER-GUIDE.md#32-start-a-ticket)。
 
 epic的なリクエストはまず `:decompose` を通り、childチケットに分割してから、このフローをchildごとに
@@ -80,7 +80,7 @@ epic的なリクエストはまず `:decompose` を通り、childチケットに
 | `/dev-workflow:ship` | ship安全性チェックリスト（ゲートG9） |
 | `/dev-workflow:audit` | 意味論的整合性チェック + 人によるサインオフ |
 
-完全なコマンドリファレンス（全16コマンド、引数、各コマンドが単独で動作する条件）:
+完全なコマンドリファレンス（全19コマンド、引数、各コマンドが単独で動作する条件）:
 [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet)。
 
 ## ゲートとリスク

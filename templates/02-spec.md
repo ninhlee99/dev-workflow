@@ -2,6 +2,8 @@
 
 - **Spec file:** [path or embedded below]
 - **Touches UI?** ☐ Yes ☐ No
+- **Touches DB/Schema?** ☐ Yes ☐ No
+- **Breaking API?** ☐ Yes ☐ No
 - **Type:** ☐ Bug ☐ New feature ☐ Spec change ☐ Requirement change ☐ Refactor
 - **Risk:** ☐ P0 ☐ P1 ☐ P2   (required — see `references/risk.md`)
 - **Touched repos:** ☐ (list from PROJECT.md)
@@ -47,6 +49,19 @@ One AC per row. Format:
 |---|---|---|---|
 | EDGE-01 | | | |
 
+## Non-functional & API contract oracle (when applicable; N/A if pure copy/UI)
+
+| Concern | Contract / constraint (status code, schema, idempotency, bounds) | Verified? |
+|---|---|---|
+| API / event contract | | ☐ N/A |
+| Idempotency / concurrency | | ☐ N/A |
+| Bounds / pagination / timeout | | ☐ N/A |
+| Zero-downtime DB / backfill *(if DB)* | | ☐ N/A |
+| Legacy rows (`NULL` / old enum / missing relation) *(if DB)* | | ☐ N/A |
+| Cache / search-index invalidation | | ☐ N/A |
+| Concrete contract example (payload or type + idempotency key + timeout/retry) *(API/webhook/job)* | | ☐ N/A |
+| Observability / PII audit | | ☐ N/A |
+
 ## QA handoff — testable oracle (required if Touches UI = Yes)
 
 One row per AC/NEG/PERM/EDGE id above — real field/button labels + a machine-checkable oracle, so
@@ -72,6 +87,8 @@ Screen/field not decided yet → `☐ TBD — confirm before :build closes`, nev
 | Validation error | | |
 | Server / permission error | | |
 | Hidden / disabled (no permission) | | |
+| Double-submit / optimistic rollback | | |
+| Responsive / mobile & keyboard a11y | | |
 
 ## Coverage gap ritual (print at end of `:spec` — for Dev)
 

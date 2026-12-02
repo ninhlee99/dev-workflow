@@ -85,7 +85,7 @@ are preserved. Full removal behavior: **[docs/INSTALL.md](./docs/INSTALL.md#unin
 chmod +x bin/check-gates.sh bin/pilot-score.sh
 export DEV_WORKFLOW_WORKSPACES_ROOT="$(pwd)/fixtures"
 
-./tests/regression.sh                                                # expect 10 PASS
+./tests/regression.sh                                                # expect 163 PASS
 ./tests/install.sh                                                   # expect 14 PASS
 ./tests/update.sh                                                    # expect 6 PASS
 ./tests/uninstall.sh                                                 # expect 11 PASS

@@ -12,8 +12,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; this stage owns deployment-specific safety, not generic N/A ceremony.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 1. Require G8 PASS.
 2. **Self-analyzed chain check.** Re-check `02-spec.md`, `03-clarify-report.md`, `04-plan.md` for
@@ -24,7 +23,7 @@ before anything else.
    stage was self-analyzed, and require they explicitly accept the risk (a plain "yes, ship
    anyway" reply, recorded in `07-ship.md`) or route back to run the real stage first. For
    Risk=P2, note it in `07-ship.md` and continue.
-3. Fill `07-ship.md` including canary %, soak, on-call, SLO, rollback.
+3. Fill `07-ship.md` including canary %, soak, on-call, SLO, rollback. **Env / config parity:** grep the diff for newly read env vars/config keys and confirm each is declared in `.env.example`, CI, and infra for every environment. **Migration lock guard:** large `ALTER TABLE` runs with `lock_timeout`/`statement_timeout`, indexes are built `CONCURRENTLY` (or the engine equivalent), backfills are batched.
 4. P0: ensure `02b-security.md` PASS.
 5. Run `/dev-workflow:check <Ticket> [slug] G9` with `--strict`.
 6. If in pilot, append row per `references/pilot.md`.
@@ -39,7 +38,4 @@ before anything else.
 
 ## 9/10 controls
 
-First select deployment profile: `web/service`, `worker`, `library/package`, `mobile/desktop`,
-`docs/config`, or explicit custom. Apply relevant controls; every N/A needs a profile-based reason
-and owner. Migration rollback addresses deployed data/schema, not only code. Record rollout/rollback
-authority and observable abort signal. Never deploy, push, or merge without explicit authority.
+First read default `Deployment profile` from `PROJECT.md` when set (`web/service`, `spa/static`, `worker`, `library/package`, `mobile/desktop`, `docs/config`, or custom) so P1/P2 tickets inherit it without re-asking. Lightweight presets for `library/package`, `docs/config`, and internal tools may use `N/A (<profile> — no live canary/SLO)` (≥10 chars so G9 stays valid without boilerplate); `spa/static` uses `CDN atomic deploy — rollback = previous build` for Canary/Soak; `mobile/desktop` uses `Staged store rollout <n>%` for Canary and `Store review + crash-free rate ≥ <x>%` for Soak (rollback = halt rollout / hotfix build, since shipped binaries cannot be recalled); P1 tickets with `Has migration? No` and `Flag name: N/A` may use `Standard CI rollout (revert commit <sha>)` for Canary/Soak. Apply relevant controls; migration rollback addresses deployed data/schema, not only code. Record rollout/rollback authority, observable abort signal, and optionally log `bin/experience-log.sh record --kind ticket_done` on completion. Never deploy, push, or merge without explicit authority.

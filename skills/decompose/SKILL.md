@@ -16,8 +16,7 @@ Apply `references/skill-quality.md`. This stage owns **splitting decisions and
 the up-front risk/question map**; it does not own any child ticket's spec,
 clarify, or code.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per
-`references/locale.md` before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 ## When to run this
 
@@ -56,8 +55,9 @@ once, shared with `skills/start/SKILL.md`; do not restate either here.
      P0; user-visible behavior/API → P1; else P2). This is a starting
      estimate — `:spec` on each child still sets the real Risk from its own
      investigation; do not treat this as final.
-   - **Dependency**: does this child require another child's schema/API/data
-     shape to exist first? Record it as `blocks` / `blocked by`, not prose.
+   - **Dependency & parallelism**: record `blocks` / `blocked by` edges and partition independent unblocked children/mini-tasks into **Waves** (`Wave 1, Wave 2…`, `parallel-safe`), placing shared schemas/migrations/APIs/types in **Wave 1** (Contract-first) and consumers in Wave 2+. Validate `epic-map.md` with `bin/mini-task.sh dag-check` so zero cycles or Wave inversions slip through.
+   - **Shared contract freeze & context pack**: lock shared API payloads, DB schemas, events/enums, and `file:line-range` maps in `epic-map.md` + project-level `epic-map/shared-context-<epic>.md` (`bin/mini-task.sh init <epic-slug> --project <slug> --project-only`) once before Wave 1 opens any child worklogs. For multi-service or cross-module epics, reserve a final-Wave integration/E2E contract child to verify cross-child composition.
+   - **Model tier estimate**: assign each child/unit a starter cost tier via `bin/mini-task.sh route` (`T1-LITE` / `T2-STD` / `T3-PRO`).
    - **Concrete risk or difficulty** you can already see from this read alone
      — a migration with no obvious rollback, a consumer you're not sure
      exists, a shared table two children both touch. Write it down now even
@@ -101,6 +101,11 @@ once, shared with `skills/start/SKILL.md`; do not restate either here.
    Contents: child ticket table (name, Type, Risk estimate, depends-on,
    status — updates as children progress), the epic-level questions and their
    answers with `Source: user-message`, and the split rationale.
+   Add an **ownership matrix** (`| Table / route / queue / event | Owning child | Readers |`):
+   exactly one child owns each DB table's migrations, each route, each queue/event schema; two
+   owners for one row is a split defect to fix before any child starts. Wave 1 ends with a
+   **contract-freeze check** — a recorded command (typecheck, schema/OpenAPI validation, migration
+   `up` → `down` → `up`) that must exit 0 before any Wave 2 child opens a worklog.
 
 7. **Cross-check the dependency graph with a duplicate-scan before handing
    off**, once `blocks`/`blocked by` edges from step 2 are on paper — apply
@@ -116,29 +121,14 @@ once, shared with `skills/start/SKILL.md`; do not restate either here.
    this step narrows that review to confirming/rejecting scan-found edges
    instead of finding them from a blank page.
 
-8. **Hand back exactly one next command**: the first child with no unresolved
-   `blocked by`. Do not dispatch multiple children's `:spec` yourself — the
-   user (via `:start` on that child) drives each child through the normal
-   pipeline one at a time, reading `epic-map.md` for status.
+8. **Dispatch plan (sequential or parallel Wave fan-out):**
+   - If the epic is small/tightly coupled or user prefers manual stepping, hand back the first unblocked child command (`/dev-workflow:start <child-1>`).
+   - If `>= 2` independent `parallel-safe` children/mini-tasks exist in Wave 1 and user confirms the split + fan-out (`references/parallel-dispatch.md`), Coordinator compiles project-level `shared-context` once, spawns wave workers with host model tiering (`bin/mini-task.sh route` / `references/model-routing.md`, isolated worktrees when touching overlapping dirs), requires every child to complete full Valid/Invalid/Edge/Security TDD + checklist + **independent Peer Review (`--stage mini-review`)** (`bin/mini-task.sh verify`), and merges Shared Blackboard discoveries before starting Wave 2.
 
 ## What this stage does not do
 
-- Does not open any child's worklog, run `:spec`/`:clarify` on a child, or
-  write code. Splitting is a distinct decision from delivering.
-- Does not lower any child's Risk lane or gate requirements. A P0 child found
-  during decomposition is exactly as hard-gated as a P0 ticket found any other
-  way (`references/risk.md`).
-- Does not replace `:audit`. A epic whose children individually pass AUDIT is
-  not proof the children compose correctly (behavior-parity across children is
-  outside this stage's — and current AUDIT's — verified scope); say so if the
-  epic's own risk profile calls for that kind of cross-child proof and no gate
-  currently covers it, rather than implying `epic-map.md` closes that gap.
-- Has not yet been proven against a real multi-level epic (children that
-  themselves fan out, or a dependency chain deeper than one hop). Treat
-  `epic-map.md`'s dependency graph as reliable for a flat child list; for
-  anything deeper, say so explicitly and ask the user to double-check the
-  graph by hand rather than presenting it with the same confidence as a
-  validated feature.
+- Does not edit product code directly, lower any child's Risk lane (`references/risk.md`), or let parallel subagents share unisolated edits or skip per-child RED→GREEN evidence + checklist.
+- Does not replace `:audit`. Individually audited children still require cross-child composition verification when interfaces span services.
 
 ## Result rules
 

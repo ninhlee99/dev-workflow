@@ -6,28 +6,28 @@ it. Update this file first, then run `tests/regression.sh` to detect contract dr
 
 `Requires` marked **(preferred)** means the stage runs standalone and self-analyzes the ticket
 directly when that artifact is absent — it does not hard-block. Everything else in `Requires` is a
-genuine blocker. Worklog artifact filenames renamed with the stage: `03-clarify-report.md`,
-`03-clarify-README.md` (formerly `03-conflict-*`).
+genuine blocker. Worklog artifact filenames renamed with the stage: `03-clarify-report.md`
+(formerly `03-conflict-*`); static clarify process rules live at `references/clarify-readme.md`.
 
 | Stage | Requires | Owns/produces | Blocks on | Next |
 |---|---|---|---|---|
-| decompose | epic-shaped request (spans >1 service/repo, mixes ticket Type, or independently shippable parts) | `epic-map.md` (project-level): child tickets + Type/Risk estimate + dependencies + epic-level Q&A, one confirm; dependency graph cross-checked with a duplicate-scan before hand-off | any epic-level question unanswered | first unblocked child's spec/start |
-| learning | locale + project brief/path | domain knowledge with provenance; opens a coaching ticket per unclear function purpose instead of blocking | unknown business facts | coaching (async, per ticket) or spec |
-| coaching | existing knowledge + (explicit user correction or an answer to an open coaching ticket) | before/after delta, impacted consumers, changelog; self-closes the ticket when the answer doesn't conflict with recorded knowledge | unconfirmed delta/impact | spec or clarify |
-| spec (G1) | G0 + ticket input | Type, Risk, AC/NEG/PERM/EDGE, UI oracle | missing type/risk/source; ambiguous requirement | clarify (self-chained) |
-| clarify (G2/G5) | G1 + Type (preferred — self-classifies if absent) | type-specific evidence map, claims, Q&A | NO/UNCLEAR without decision | confirm |
-| confirm (G3) | G2/G5 decisions visible | exact human phrase/provenance | missing/unauthorized/ambiguous decision | plan |
-| plan (G4) | G3 (preferred — self-analyzes ticket if absent) | runnable task/DoD/test mapping | uncovered AC/claim; unresolvable command | build |
-| build (G6) | G5 (preferred — calls plan, which self-analyzes, if absent) | per-task RED→GREEN evidence, code, coverage map, SHA | red test for wrong reason; scope drift; uncovered id | review |
-| review (G7) | G6 + actual diff | independent findings + AC/side-effect evidence | no diff; OPEN P0/P1; missing evidence | fix or test |
-| fix | OPEN findings | triage decision + narrow change + regression proof | unjustified decision; unresolved P0/P1 | review |
-| test (G8) | G7 | executed-command ledger + raw/JUnit evidence + SHA | planned command not run; failure; stale evidence | check |
+| decompose | epic-shaped request (spans >1 service/repo, mixes ticket Type, or independently shippable parts) | `epic-map.md` (project-level): child tickets + Type/Risk estimate + shared contract freeze + dependencies (`parallel-safe` tags) + epic-level Q&A, one confirm; cross-checked with duplicate-scan | any epic-level question unanswered | first unblocked child's spec/start |
+| learning | locale (auto-detected) + project brief/path | domain knowledge with provenance + `Verified commands` cheat sheet in `PROJECT.md`; opens coaching ticket per unclear function purpose | unknown structural/nav facts | coaching (async, per ticket) or spec |
+| coaching | existing knowledge + (explicit user correction, post-fix domain trap, or coaching ticket answer) | before/after delta, impacted consumers (specs/tests/config/copy/persisted data/jobs/flags), changelog; self-closes non-conflicting Path A | unconfirmed delta/impact | spec or clarify |
+| spec (G1) | G0 + ticket input | Type, Risk, AC/NEG/PERM/EDGE, non-functional/concurrency check, UI or API contract oracle | missing type/risk/source; ambiguous requirement | clarify (self-chained) |
+| clarify (G2/G5) | G1 + Type (preferred — self-classifies if absent) | type-specific evidence map (with executable probe for Bug when helpful), claims, Q&A | NO/UNCLEAR without decision | confirm |
+| confirm (G3) | G2/G5 decisions visible | exact human phrase/provenance (P1/P2 may combine with `:start` Step 2 agreement + show-back) | missing/unauthorized/ambiguous decision | plan |
+| plan (G4) | G3 (preferred — self-analyzes ticket if absent) | runnable task/DoD/test mapping + reuse-first check + early migration safety + final verification commands | uncovered AC/claim; unresolvable command | build |
+| build (G6) | G5 (preferred — calls plan, which self-analyzes, if absent) | per-task RED→GREEN evidence, code, diff hygiene, static checks + regression, coverage map, SHA | red test for wrong reason; scope drift; uncovered id | review |
+| review (G7) | G6 + actual diff | independent diff/migration/frontend/test-quality findings (isolated subagent preferred) + AC/side-effect evidence | no diff; OPEN P0/P1; missing evidence | fix or test |
+| fix | OPEN findings | triage decision + narrow change + regression/static proof + recurring-trap coaching prompt | unjustified decision; unresolved P0/P1 | review |
+| test (G8) | G7 | executed-command ledger (tests + static checks + regression) + UI browser/smoke check + raw/JUnit + clean SHA | planned/static command not run; failure; stale/dirty SHA | check |
 | check | requested minimum gate | deterministic PASS/FAIL/JSON result | any structural/provenance failure | owning stage |
-| ship (G9) | G8 | deployment-profile safety/rollback plan | unsafe migration/rollout/rollback/ownership | audit |
-| audit (AUDIT) | G9 strict | C1–C8 quotes, verdicts, reasoning, human sign-off | any missing/UNCLEAR/INCOHERENT pair | owning stage |
+| ship (G9) | G8 | deployment-profile safety/rollback plan (with lightweight presets for library/docs/internal tools) | unsafe migration/rollout/rollback/ownership | audit |
+| audit (AUDIT) | G9 strict | C1–C8 quotes, verdicts, reasoning (isolated subagent preferred), human sign-off (`AUDIT CONFIRM:`) | any missing/UNCLEAR/INCOHERENT pair | owning stage |
 | status | workspace/ticket selector | read-only state, uncertainty, one next action | ambiguous selector/path | user clarification |
-| clean | exact ticket + G9 or explicit force | archive receipt or confirmed purge receipt | broad target; unconfirmed purge | start/status |
-| start | ticket + resolvable workspace | single deep-analysis pass, one collapsed stop for confirm, then continuous dispatch through the delivery pipeline (spec…check) — never dispatches learning/coaching itself, stops and tells the user to run them | epic-shaped request (routes to decompose); >4 claims or >2 Types found within one repo (routes to decompose early, same offer, before the collapsed stop); first genuine stop (P0/P1 finding, unresolved clarify claim, or ship/audit — always manual); G0 failure routes the user to learning/coaching, not an auto-dispatch | owning stage at the stop point, or ship |
+| clean | exact ticket + G9/Trivial or explicit force | archive receipt or confirmed purge receipt (+ pilot-metrics nudge if `Pilot: yes`) | broad target; unconfirmed purge | start/status |
+| start | ticket + resolvable workspace | single deep-analysis pass (with Bug probe), collapsed P1 confirm, closed verify loop (`build → isolated review → fix? → test → check`), P1 pre-drafted ship+audit for one final sign-off | epic-shaped or >4 claims/>2 Types (routes to decompose); G0 fail (routes to learning/coaching); unresolved P0/P1/clarify; P0 ship/audit manual | owning stage at the stop point, or ship/audit |
 
 ## Ticket-type strategy dispatch
 
@@ -57,3 +57,8 @@ allows — never a shortcut around what a stage requires. Calling a named
 manual, step-by-step control of one specific step. `references/risk.md`'s
 P0/P1/P2 lanes govern `start`'s stop count exactly as they govern the manual
 path; `start` does not introduce a fourth lane.
+
+`evolve` runs outside ticket gates (`references/harness2.md`): it aggregates
+`bin/experience-log.sh` telemetry across tickets, drafts targeted project or
+plugin improvements, validates with `bin/evolve-eval.sh`, and requires human
+`EVOLVE CONFIRM:` before mutating core plugin skills/rules/scripts.

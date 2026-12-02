@@ -14,8 +14,7 @@ disable-model-invocation: false
 Apply `references/skill-quality.md`; this stage owns filed GitHub issue(s) for confirmed
 dev-workflow defects and its report-back, not fixing the underlying skill.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Use when user complains about dev-workflow's own behavior (a skill, gate, or generated artifact) —
 not the target product the ticket is building. Read `references/feedback.md`.
@@ -32,8 +31,7 @@ not the target product the ticket is building. Read `references/feedback.md`.
    ```bash
    gh issue create --repo ninhlee99/dev-workflow --title "<title>" --label feedback --body "<body>"
    ```
-   Body must include: skill/command affected, expected behavior, actual behavior, repro
-   steps/evidence, ticket/workspace context if relevant.
+   Body must include: plugin version (`plugin.json`), active host (`claude`/`agy`/`cursor`/`codex`), skill/command affected, expected behavior, actual behavior, repro steps/evidence, ticket/workspace context if relevant.
 6. Report back a table: item → filed URL, or item → skipped + reason (duplicate of #N, declined).
 
 ## Refuse

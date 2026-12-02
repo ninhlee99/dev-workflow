@@ -60,7 +60,7 @@ flowchart LR
 Giữa `review` và `ship`, `fix` chạy nếu còn phát hiện OPEN, `check` xác minh các gate, và `clean`
 lưu trữ worklog sau đó — toàn bộ chuỗi và vai trò từng stage: [docs/USER-GUIDE.md
 §3](./docs/USER-GUIDE.md#3-daily-flow-for-one-ticket). "Trivial" có định nghĩa chính xác (Risk=P2,
-≤1 file, ≤5 dòng, không đổi định danh công khai, duplicate-scan sạch) — xem [docs/USER-GUIDE.md
+≤2 file, ≤15 dòng, không đổi định danh công khai, duplicate-scan sạch) — xem [docs/USER-GUIDE.md
 §3.2](./docs/USER-GUIDE.md#32-start-a-ticket).
 
 Một request dạng epic sẽ chạy qua `:decompose` trước, chia nó thành các ticket con rồi lặp lại chính
@@ -80,7 +80,7 @@ bộ hướng dẫn từng bước.
 | `/dev-workflow:ship` | Checklist an toàn khi ship (gate G9) |
 | `/dev-workflow:audit` | Kiểm tra sự nhất quán ngữ nghĩa + con người ký xác nhận |
 
-Tham chiếu lệnh đầy đủ (cả 16 lệnh, tham số, và khi nào mỗi lệnh chạy độc lập):
+Tham chiếu lệnh đầy đủ (cả 19 lệnh, tham số, và khi nào mỗi lệnh chạy độc lập):
 [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet).
 
 ## Gate & Risk

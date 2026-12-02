@@ -12,8 +12,7 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; resolve and print the exact canonical target before mutation.
 
-If first `/dev-workflow:*` command in this workspace, ask `[LOCALE]` per `references/locale.md`
-before anything else.
+Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Free memory after a finished ticket by removing **that ticket’s worklog only**.
 
@@ -34,7 +33,7 @@ Free memory after a finished ticket by removing **that ticket’s worklog only**
    specifically, not `:audit` — a P0/P1 ticket that shipped without `:audit` sign-off can still
    be cleaned without `--force`; `:audit` is a ship-finality gate, not a clean precondition.
 7. **Never** clean `domain-knowledge/`, `PROJECT.md`, `repos/`, or other tickets.
-8. After PASS: tell user next is new ticket via `:start` / `:status`; optional `rm -rf worklogs/.archive` for disk.
+8. After PASS: if `INDEX.md` has `Pilot: ☑ yes`, remind/append the outcome row in `pilot/PILOT-*.md`; tell user next is new ticket via `:start` / `:status`; optional `rm -rf worklogs/.archive` for disk.
 
 ## Refuse
 

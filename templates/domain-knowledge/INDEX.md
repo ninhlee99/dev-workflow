@@ -15,6 +15,7 @@
 |---|---|---|
 | Business overview | `business.md` | ☐ |
 | Architecture | `architecture.md` | ☐ |
+| Conventions | `conventions.md` | ☐ |
 | Glossary | `glossary.md` | ☐ |
 | Domains | `domains/*.md` | ☐ |
 

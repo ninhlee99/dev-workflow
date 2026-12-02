@@ -159,10 +159,14 @@ Bạn trả lời bằng `/dev-workflow:coaching` khi AI hiểu sai hoặc spec 
 /dev-workflow TICKET-123 https://your-tracker/TICKET-123
 ```
 
-AI phân tích một lần, hỏi một lần, rồi chạy tới **điểm dừng thật đầu tiên**. Bạn cũng có thể chạy
+AI tự nhận diện `Chat locale` ở lệnh đầu tiên (gõ `locale: <code>` để đổi bất kỳ lúc nào — không
+chặn mất 1 lượt), phân tích một lần (chạy probe tái hiện cho `Bug` nếu cần), hỏi một lần, rồi chạy
+khép kín qua `:plan` → `:build` → `:review` độc lập → `:fix?` (tối đa 2 lượt) → `:test` → `:check`.
+Với **P1/P2**, bạn có thể chốt luôn `CONFIRM G3` ngay trong câu trả lời Step 2 (`"1a, 2b — ok <tên>"`)
+và duyệt tổng hợp ship+audit ở bước cuối; **P0** giữ nguyên xác nhận tách biệt. Bạn cũng có thể chạy
 từng stage bằng tay (bên dưới).
 
-**Fix trivial thậm chí bỏ qua cả bước hỏi đó.** Nếu ticket có Risk=P2, chạm ≤1 file, ≤5 dòng, không
+**Fix trivial thậm chí bỏ qua cả bước hỏi đó.** Nếu ticket có Risk=P2, chạm ≤2 file, ≤15 dòng, không
 đổi định danh công khai (tên function/route/API/cột), và duplicate-scan sạch (không có nơi khác cần
 đồng bộ), `:start` chạy `:build` ngay lập tức và báo cáo những gì nó đã làm thay vì hỏi trước — nói
 `"full pipeline"` sau đó nếu bạn muốn hoàn tác và làm lại theo đầy đủ nghi thức. Điều này chỉ xảy ra
@@ -170,7 +174,7 @@ khi duplicate-scan sạch; nếu tìm thấy nơi khác, `:start` quay lại ki�
 của P2. **Việc tự chạy không hỏi này chỉ áp dụng cho `:start`** — gọi trực tiếp
 `/dev-workflow:build TICKET-123` vẫn tự phân tích trên một ticket có dạng Trivial, nhưng nó không bỏ
 qua bước báo cáo trước, vì hành vi không-hỏi này gắn với bước đề nghị đầu tiên của `:start`.
-Xem `references/risk.md` mục "Trivial" — ngưỡng `≤5 dòng` là một ước lượng khởi điểm chưa được
+Xem `references/risk.md` mục "Trivial" — ngưỡng `≤15 dòng` là một ước lượng khởi điểm chưa được
 kiểm chứng, được theo dõi giống như ngưỡng chặn đếm-claim của epic-signal.
 
 ### 3.3 Spec (G1)
@@ -368,6 +372,7 @@ CLI:
 
 | Lệnh | Khi nào dùng | Bạn phải cung cấp |
 |---------|-------------|------------------|
+| `:decompose` | Yêu cầu dạng epic (>1 repo, trộn Type, >4 claims) | Mô tả hoặc path epic |
 | `:learning` | Project mới / knowledge trống | Brief hoặc path |
 | `:coaching` | AI sai / spec đã đổi | Chủ đề + sửa lỗi |
 | `:start` | Bắt đầu ticket | Ticket ID tùy chọn (tự suy ra nếu bỏ trống); + URL |
@@ -384,6 +389,7 @@ CLI:
 | `:audit` | Nhất quán ngữ nghĩa + con người ký xác nhận | Ticket ID (sau G9 PASS) |
 | `:clean` | Lưu trữ/xóa worklog ticket | Ticket ID; tùy chọn `--force` / `--purge` |
 | `:status` | Tôi đang ở đâu? | Ticket ID tùy chọn |
+| `:evolve` | Phân tích telemetry Harness² & nâng cấp skill/rule an toàn | Tùy chọn `--project <slug>` hoặc `--plugin` |
 | `:feedback` | Báo cáo bug/điểm khó chịu của dev-workflow | Mô tả tự do |
 
 Không có Ticket ID? `:start`/`:spec`/`:clarify`/`:plan`/`:build` vẫn chạy — không có gì bị từ chối.
@@ -438,7 +444,7 @@ bên khác nhau, tệp contract thắng; sửa tệp đó trước, rồi mới 
 
 **Fast lane P2:** G2/G3/G4/G5/G7 là mềm (chỉ cảnh báo) trừ khi `--strict` — một ticket P2 nhỏ,
 không ảnh hưởng hành vi có thể bỏ qua hoàn toàn vòng `CONFIRM G3` của con người.
-**Trivial (bộ lọc trên P2, không phải tier mới):** ≤1 file, ≤5 dòng, không đổi định danh công khai,
+**Trivial (bộ lọc trên P2, không phải tier mới):** ≤2 file, ≤15 dòng, không đổi định danh công khai,
 duplicate-scan sạch → `:start` bỏ qua cả bước "đề nghị và chờ" của P2 và chạy thẳng `:build`, báo cáo
 sau khi đã làm. Quay lại P2 bình thường nếu duplicate-scan tìm thấy nơi khác. Xem `references/risk.md`
 mục "Trivial".
@@ -467,6 +473,17 @@ mục "Trivial".
 
 Ngưỡng thành công: mỗi chỉ số miss-spec / reopen / escape ≤ một nửa baseline; `gate_blocks ≥ 1`;
 `tickets_completed ≥ 10`.
+
+---
+
+## Harness², hooks & parallel mini-tasks
+
+- **Harness² tự kích hoạt (`agents/harness2.md`, `rules/AGENTS.md`):** Kích hoạt qua `SessionStart` (`bin/hook-session.sh`) chỉ trong repo thuộc project dev-workflow (bảng Repos trong `PROJECT.md`, `.dev-workflow.json`, hoặc bên trong `~/.workspaces`). Đặt `DEV_WORKFLOW_HARNESS_ALWAYS=1` nếu muốn bật ở mọi nơi.
+- **Lifecycle hooks (`hooks.json`, `.claude-plugin/hooks.json`):**
+  - `PreToolUse` (`bin/hook-guard.sh`): quét secret trên diff staged/`commit -a` (kể cả Trivial P2), hỏi xác nhận trước khi commit nếu còn P0/P1 OPEN hoặc code P0/P1 chưa `CONFIRM G3`, và chặn `git push` cho đến khi `G8 --strict` PASS.
+  - `Stop` (`bin/hook-stop.sh`): nhắc một lần khi dừng lúc code còn dirty và `G6` chưa PASS.
+- **Parallel mini-tasks (`bin/mini-task.sh`):** Chia task lớn thành các wave độc lập với `shared-context.md` (5 trụ cột bất biến), định tuyến model theo chi phí (`T1-LITE` / `T2-STD` / `T3-PRO`), peer review độc lập (`--stage mini-review`), kiểm tra trùng file theo wave (`verify-dir`), và `merge` idempotent vào `05-impl-log.md`.
+- **Công cụ 1-call & tiến hóa:** `bin/worklog-init.sh` tạo nhanh skeleton worklog; `bin/diff-hygiene.sh` quét secret, test `.only`/skip, assertion bị xóa, debugger và suppression; `/dev-workflow:evolve` tổng hợp telemetry lặp lại (`bin/experience-log.sh`) và kiểm chứng thay đổi plugin bằng `bin/evolve-eval.sh` trước khi xin `EVOLVE CONFIRM: <tên>`.
 
 ---
 

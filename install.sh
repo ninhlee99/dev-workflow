@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean feedback)
+STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
 VENDORED_SKILLS=(grilling tdd)
 TARGET_HOST="claude"
 TARGET_EXPLICIT=0
@@ -95,7 +95,7 @@ fi
 
 prepare_source() {
   local s local_dest
-  for _bin in check-gates.sh check-workspace.sh clean-worklog.sh pilot-score.sh; do
+  for _bin in check-gates.sh check-workspace.sh clean-worklog.sh pilot-score.sh experience-log.sh evolve-eval.sh mini-task.sh worklog-init.sh diff-hygiene.sh hook-session.sh hook-guard.sh hook-stop.sh; do
     if [[ -f "$PLUGIN_DIR/bin/$_bin" ]]; then
       chmod +x "$PLUGIN_DIR/bin/$_bin"
     fi
@@ -124,24 +124,56 @@ install_stage_links() {
   rm -rf "$dest_root/dev-workflow-qa"
 }
 
-install_colon_commands() {
-  local dest="$1" label="$2" src f
-  mkdir -p "$dest"
+# Slash commands are generated from skills/ — the plugin ships no commands/ dir.
+# Claude Code namespaces plugin skills itself (/dev-workflow:<stage>), so a
+# plugin commands/ dir or per-stage user commands only duplicate every entry.
+# Claude therefore gets just the bare /dev-workflow entry alias; Cursor, which
+# does not load the plugin, also gets one /dev-workflow:<stage> per stage.
+remove_stale_commands() {
+  local dest="$1" f
   shopt -s nullglob
-  for src in "$PLUGIN_DIR"/commands/dev-workflow.md "$PLUGIN_DIR"/commands/dev-workflow:*.md; do
-    [[ -f "$src" ]] || continue
-    # A command and its skill share the name dev-workflow:<stage>, so the
-    # Skill tool resolves to the command and "Invoke `skills/<stage>`" can
-    # never load the skill. Point the installed copy at the skill file.
-    sed -E 's#Invoke `skills/([A-Za-z0-9_-]+)`\.?#Read `'"$PLUGIN_DIR"'/skills/\1/SKILL.md` with the Read tool and follow it; read every file it names relative to `'"$PLUGIN_DIR"'/skills/\1/` (e.g. `references/x.md` is `'"$PLUGIN_DIR"'/skills/\1/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `'"$PLUGIN_DIR"'`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN='"$PLUGIN_DIR"' '"$PLUGIN_DIR"'/bin/check-workspace.sh`.#' \
-      "$src" > "$dest/$(basename "$src")"
-    echo "  [$label] $(basename "$src")"
-  done
-  for f in "$dest"/dev-workflow-*.md; do
-    [[ -e "$f" ]] || continue
+  for f in "$dest"/dev-workflow.md "$dest"/dev-workflow:*.md "$dest"/dev-workflow-*.md; do
     rm -f "$f"
   done
   shopt -u nullglob
+}
+
+skill_pointer() {
+  local stage="$1" sdir="$PLUGIN_DIR/skills/$1"
+  printf 'Read `%s/SKILL.md` with the Read tool and follow it; read every file it names relative to `%s/` (e.g. `references/x.md` is `%s/references/x.md`). The plugin directory (DEV_WORKFLOW_PLUGIN) is `%s`; set it when running its scripts, e.g. `DEV_WORKFLOW_PLUGIN=%s %s/bin/check-workspace.sh`.\n' \
+    "$sdir" "$sdir" "$sdir" "$PLUGIN_DIR" "$PLUGIN_DIR" "$PLUGIN_DIR"
+}
+
+write_command() {
+  local file="$1" stage="$2" desc="$3" hint
+  hint="$(grep -m1 '^argument-hint:' "$PLUGIN_DIR/skills/$stage/SKILL.md" || true)"
+  {
+    echo "---"
+    echo "description: \"$desc\""
+    [[ -n "$hint" ]] && echo "$hint"
+    echo "---"
+    echo
+    echo "Arguments: \$ARGUMENTS"
+    echo
+    skill_pointer "$stage"
+  } >"$file"
+}
+
+install_entry_command() {
+  local dest="$1" label="$2"
+  mkdir -p "$dest"
+  remove_stale_commands "$dest"
+  write_command "$dest/dev-workflow.md" start "Default entry point: analyze once, ask once, run to the first real stop."
+  echo "  [$label] dev-workflow.md"
+}
+
+install_stage_commands() {
+  local dest="$1" label="$2" s
+  install_entry_command "$dest" "$label"
+  for s in "${STAGES[@]}"; do
+    write_command "$dest/dev-workflow:$s.md" "$s" "dev-workflow $s stage."
+  done
+  echo "  [$label] dev-workflow:<stage>.md x${#STAGES[@]}"
 }
 
 install_vendored_skill_if_missing() {
@@ -169,12 +201,20 @@ install_vendored_skills_if_missing() {
 
 install_claude() {
   echo "==> Claude Code"
-  mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands"
+  mkdir -p "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/commands" "$HOME/.claude/agents"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/skills/dev-workflow-plugin"
   ln -sfn "$PLUGIN_DIR" "$HOME/.claude/plugins/dev-workflow"
-  install_colon_commands "$HOME/.claude/commands" "claude-command"
+  if [[ -f "$PLUGIN_DIR/agents/harness2.md" ]]; then
+    # Strip Antigravity-only frontmatter and translate tool names for Claude Code subagent format
+    awk '
+      /^subagent:|^mainAgent:/ { next }
+      /^tools:/ { print "tools: Read, Edit, Write, Bash"; next }
+      { print }
+    ' "$PLUGIN_DIR/agents/harness2.md" >"$HOME/.claude/agents/dev-workflow-harness2.md"
+  fi
+  install_entry_command "$HOME/.claude/commands" "claude-command"
   if [[ -n "$PROJECT_CLAUDE_CMDS" ]]; then
-    install_colon_commands "$PROJECT_CLAUDE_CMDS" "project-claude-command"
+    install_entry_command "$PROJECT_CLAUDE_CMDS" "project-claude-command"
   fi
   install_vendored_skills_if_missing "$HOME/.claude/skills" "claude-skill"
   echo "  Reload plugins, then run /dev-workflow:status"
@@ -183,7 +223,7 @@ install_claude() {
 install_cursor() {
   echo "==> Cursor"
   mkdir -p "$HOME/.cursor/commands" "$HOME/.cursor/skills"
-  install_colon_commands "$HOME/.cursor/commands" "cursor-command"
+  install_stage_commands "$HOME/.cursor/commands" "cursor-command"
   rm -rf "$HOME/.cursor/skills/dev-workflow"
   install_stage_links "$HOME/.cursor/skills" "cursor-skill"
   install_vendored_skills_if_missing "$HOME/.cursor/skills" "cursor-skill"
@@ -231,6 +271,7 @@ install_antigravity() {
   bash "$PLUGIN_DIR/hosts/antigravity/rebuild.sh"
   agy plugin validate "$PLUGIN_DIR/hosts/antigravity"
   agy plugin install "$PLUGIN_DIR/hosts/antigravity"
+  install_vendored_skills_if_missing "$HOME/.gemini/config/skills" "antigravity-skill"
   echo "  Restart/reload Antigravity, then run /dev-workflow:status"
 }
 

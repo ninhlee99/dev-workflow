@@ -159,10 +159,13 @@ AIが間違っている、またはspecが変わった場合は`/dev-workflow:co
 /dev-workflow TICKET-123 https://your-tracker/TICKET-123
 ```
 
-AIは一度だけ分析し、一度だけ質問し、**最初の本当の停止点**まで実行する。各stageを手動で実行することもできる
-（下記）。
+AIは初回コマンドで`Chat locale`を自動検出し（`locale: <code>`でいつでも変更可 — 初回ターンを止めない）、
+一度分析（`Bug`は必要に応じて再現probeを実行）して一度質問した後、`:plan` → `:build` → 独立`:review`
+→ `:fix?`（最大2回）→ `:test` → `:check`まで連続実行する。**P1/P2**ではStep 2の返信内で`CONFIRM G3`も
+まとめて承認でき（例: `"1a, 2b — ok <name>"`）、最後にship+auditの統合サマリーで1回だけサインオフできる
+（**P0**は従来どおり個別確認を維持）。各stageを手動で実行することもできる（下記）。
 
-**本当にtrivialな修正はその1回の質問すらスキップする。** チケットがRisk=P2で、≤1ファイル、≤5行、
+**本当にtrivialな修正はその1回の質問すらスキップする。** チケットがRisk=P2で、≤2ファイル、≤15行、
 公開識別子（関数/route/API/カラム名）を変更せず、duplicate-scanがクリーン（同期すべき他の出現箇所が
 ない）で返ってきた場合、`:start`は先に聞かずに即座に`:build`を実行し、行った内容を事後報告する —
 それを取り消してフルセレモニーでやり直してほしい場合は後で「full pipeline」と言えばよい。
@@ -170,7 +173,7 @@ AIは一度だけ分析し、一度だけ質問し、**最初の本当の停止�
 `:start`は通常のP2の提案して待つに戻る。**このno-ask自動実行は`:start`専用**だ —
 `/dev-workflow:build TICKET-123`を直接呼ぶと、Trivial形のチケットでも自己分析はするが、
 事前報告をスキップしない。no-ask動作は`:start`のステップ1のオファーに宿っているからだ。
-`references/risk.md`の"Trivial"を参照 — `≤5行`という閾値はepic-signalのclaim-countバックストップと
+`references/risk.md`の"Trivial"を参照 — `≤15行`という閾値はepic-signalのclaim-countバックストップと
 同様に扱われる、未検証の初期的な推測値である。
 
 ### 3.3 Spec（G1）
@@ -364,6 +367,7 @@ CLI:
 
 | コマンド | いつ使うか | あなたが提供する必要があるもの |
 |---------|-------------|------------------|
+| `:decompose` | Epic規模の依頼（複数repo、Type混在、>4 claims） | Epicの説明またはpath |
 | `:learning` | 新しいプロジェクト / 空のknowledge | Briefまたはpath |
 | `:coaching` | AIが間違っている / specが変わった | Topic + correction |
 | `:start` | チケットを開始 | Ticket IDは任意（省略時は導出）; + URL |
@@ -380,6 +384,7 @@ CLI:
 | `:audit` | 意味論的整合性 + 人によるサインオフ | Ticket ID（G9 PASS後） |
 | `:clean` | チケットworklogをアーカイブ/削除 | Ticket ID; 任意で`--force` / `--purge` |
 | `:status` | 今どこにいるか？ | Ticket ID（任意） |
+| `:evolve` | Harness² テレメトリ分析 & skill/rule の安全な進化 | 任意で `--project <slug>` または `--plugin` |
 | `:feedback` | dev-workflowのバグ/不満点を報告 | 自由記述 |
 
 Ticket IDがない？`:start`/`:spec`/`:clarify`/`:plan`/`:build`はそれでも実行される — 何も拒否されない。
@@ -435,7 +440,7 @@ Ticket IDがない？`:start`/`:spec`/`:clarify`/`:plan`/`:build`はそれでも
 
 **P2 fast lane:** G2/G3/G4/G5/G7は`--strict`でなければsoft（warn） — 小さく非挙動的なP2チケットは
 人間による`CONFIRM G3`のラウンドトリップを完全にスキップできる。
-**Trivial（P2フィルタであり、新しいtierではない）:** ≤1ファイル、≤5行、公開識別子の変更なし、
+**Trivial（P2フィルタであり、新しいtierではない）:** ≤2ファイル、≤15行、公開識別子の変更なし、
 duplicate-scanクリーン → `:start`はP2の提案して待つステップすらスキップし、そのまま`:build`を実行し、
 事後に報告する。duplicate-scanが他の出現箇所を見つけた場合は通常のP2にフォールバックする。
 `references/risk.md`の"Trivial"を参照。
@@ -464,6 +469,17 @@ INDEXでのWAIVE行フォーマット:
 
 成功基準: miss-spec / reopen / escapeそれぞれがbaselineの半分以下; `gate_blocks ≥ 1`;
 `tickets_completed ≥ 10`。
+
+---
+
+## Harness²、hooks & 並列ミニタスク
+
+- **自動有効化 Harness²（`agents/harness2.md`, `rules/AGENTS.md`）:** dev-workflow プロジェクトに属するリポジトリ内（`PROJECT.md` の Repos テーブル、`.dev-workflow.json`、または `~/.workspaces` 配下）でのみ `SessionStart`（`bin/hook-session.sh`）により有効化される。全リポジトリで有効にする場合は `DEV_WORKFLOW_HARNESS_ALWAYS=1` を設定する。
+- **ライフサイクル hooks（`hooks.json`, `.claude-plugin/hooks.json`）:**
+  - `PreToolUse`（`bin/hook-guard.sh`）: Trivial P2 を含め staged / `commit -a` の diff からシークレットを検出し、未解決 P0/P1 や `CONFIRM G3` 前の P0/P1 コードの commit 時に確認を求め、`G8 --strict` が PASS するまで `git push` をガードする。
+  - `Stop`（`bin/hook-stop.sh`）: 未コミット変更があり `G6` が FAIL の状態で終了しようとした際に1回だけ通知する。
+- **並列ミニタスク（`bin/mini-task.sh`）:** 大きなタスクを依存関係 Wave に分割し、`shared-context.md`（5本柱の不変条件）、コスト最適化モデルルーティング（`T1-LITE` / `T2-STD` / `T3-PRO`）、独立ピアレビュー（`--stage mini-review`）、Wave 内のファイル所有権チェック（`verify-dir`）、`05-impl-log.md` への冪等な `merge` を実行する。
+- **1-call ヘルパー & 進化:** `bin/worklog-init.sh` でワークログを即座に初期化し、`bin/diff-hygiene.sh` でシークレット・`.only`/skip テスト・削除されたアサーション・デバッガ・型抑止を検査し、`/dev-workflow:evolve` でテレメトリ（`bin/experience-log.sh`）を集約して `bin/evolve-eval.sh` 検証後に `EVOLVE CONFIRM: <name>` を求める。
 
 ---
 

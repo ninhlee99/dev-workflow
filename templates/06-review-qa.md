@@ -1,12 +1,14 @@
 # 06 Review + QA: [Feature_Name]
 
 - **Touches UI?** ☐ Yes ☐ No (copy from `02-spec`)
+- **Reviewer mode:** ☐ isolated-subagent ☐ inline-self (P0/P1 requires isolated-subagent when host supports)
 - **Diff basis:** [base…HEAD / PR url / commit range]
 
 ## Code review stance
 
+- [ ] Isolated context / neutral reviewer (not assuming build reasoning)
 - [ ] Diff opened (not memory / not “framework usually…”)
-- [ ] Findings cite `path:line` or hunk
+- [ ] Findings cite `path:line` or hunk (checked DB migration, frontend async/state, test quality)
 - [ ] Read `references/code-review.md`
 
 ## Defect class sweep (required — write `none` if clean)

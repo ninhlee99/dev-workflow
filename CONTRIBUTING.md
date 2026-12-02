@@ -39,7 +39,8 @@ Edit files, then rerun the installer for the specific host being tested.
 ## Adding a new stage
 
 1. Create `skills/<stage>/SKILL.md` (see existing stages for structure).
-2. Create `commands/dev-workflow:<stage>.md` with `description` and `argument-hint` frontmatter.
+2. Give the skill an `argument-hint` frontmatter line (Claude loads it as `/dev-workflow:<stage>`;
+   `install.sh` generates the Cursor command from it — there is no `commands/` dir).
 3. Add `<stage>` to the `STAGES` array in `install.sh`.
 4. If the stage produces an artifact, add a template under `templates/`.
 5. Document the gate (if any) in `references/workflow.md` and `bin/check-gates.sh`.
