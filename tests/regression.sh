@@ -1863,6 +1863,11 @@ tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_
 git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
 r7_ask "R40 an exclude from one add does not hide a later add" "git add -A -- . ':!app.js' && git commit -m a && git add app.js && git commit -m b" "git add -A -- . ':(exclude)app.js'; git add app.js; git commit -m b"
 git -C "$R7/repo" checkout -q app.js
+git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
+for ex in ':/!app.js' ':(top,exclude)app.js' ':(glob,exclude)app.js' ':(icase,exclude)app.js'; do
+  r7_ask "R41 exclude spelling $ex does not hide a later add" "git add -A -- . '$ex' && git commit -m a && git add app.js && git commit -m b"
+done
+git -C "$R7/repo" checkout -q app.js
 rm -rf "$R7"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"

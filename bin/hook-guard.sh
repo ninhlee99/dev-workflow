@@ -438,6 +438,10 @@ _spec_changes() (
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
   # Neighbouring paths of one kind and directory share one git call: a call per path
   # outlasts the hook. `read` stays linear on a long list.
+  # Git magic (exclude and friends) applies to its whole call and has many spellings:
+  # never batch a list holding any, other than the plain ":/" added here.
+  magic=0
+  LC_ALL=C grep $'\x1f:' < <(tr '\035' '\n' <<<"$list") | LC_ALL=C grep -qv $'\x1f:/$' && magic=1
   next=""
   exec 3<<<"$list"
   IFS= read -r -d $'\x1d' next <&3 || next=""
@@ -448,8 +452,7 @@ _spec_changes() (
     head="$kind"$'\x1f'"$rawdir"$'\x1f'
     next=""
     while IFS= read -r -d $'\x1d' next <&3; do
-      # An exclude applies to its whole git call: never batch a list that has one.
-      [[ "$next" == "$head"* && "$list" != *':!'* && "$list" != *':^'* && "$list" != *':(exclude'* ]] || break
+      [[ "$magic" -eq 0 && "$next" == "$head"* ]] || break
       paths[${#paths[@]}]="${next#"$head"}"; next=""
     done
     dir="$(_dw_expand_tilde "$rawdir")"
