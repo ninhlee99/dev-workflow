@@ -64,9 +64,7 @@ Type=Refactor → check `risk.md` "Trivial" first:
 
 - **Trivial matches** → don't ask. Run `:build <Ticket>`, write the canonical INDEX line
   (`Trivial: <description>, duplicate-scan clean, Risk=P2`), then report (exact text in `risk.md`).
-- **Otherwise** offer the shortcut once in `Chat locale` and wait, e.g. `"Việc này nhỏ, không đổi
-  hành vi (Risk=P2 candidate) — chạy :build <Ticket> luôn (tự phân tích, bỏ qua spec/clarify)? Nói
-  'full pipeline' nếu bạn muốn qua đủ từng gate."`
+- **Otherwise** offer the shortcut once in `Chat locale` and wait, e.g. (translated to `Chat locale`): `"Small, non-behavioral change (Risk=P2 candidate) — run :build <Ticket> directly (self-analyzed, skipping spec/clarify)? Say 'full pipeline' if you want every gate."`
 
 Never offer either for money/authz/PII/legacy or user-visible/API changes — run the full flow.
 

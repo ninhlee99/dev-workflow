@@ -11,7 +11,7 @@ Recursive dual-loop self-improvement for `dev-workflow` without gate drift or co
    - **Compose (Project-only boundary):** land code fix and project-scoped updates (`domain-knowledge/`, repo `PROJECT.md`) only. **NEVER** weaken, skip, or edit plugin `bin/check-gates.sh`, `rules/AGENTS.md`, or `skills/` mid-ticket.
 
 2. **Level 2 — Harnessing Recursion (`:evolve`, across tickets)**
-   - **1. Experience Store (`bin/experience-log.sh`):** append-only JSONL at `${DEV_WORKFLOW_WORKSPACES_ROOT:-$HOME/.workspaces}/.experience/events.jsonl`. Records `gate_fail` (automatically from non-fixture `bin/check-gates.sh` when `DEV_WORKFLOW_TELEMETRY=1` — enabled inside workflow runs or opt-in), `review_fix`, `audit_incoherent`, `test_retry`, and `evolve_applied`.
+   - **1. Experience Store (`bin/experience-log.sh`):** append-only JSONL at `${DEV_WORKFLOW_WORKSPACES_ROOT:-$HOME/.workspaces}/.experience/events.jsonl`. Records `gate_fail` (automatically from non-fixture `bin/check-gates.sh` when `DEV_WORKFLOW_TELEMETRY=1` — enabled by default; set `=0` to opt out), `review_fix`, `audit_incoherent`, `test_retry`, and `evolve_applied`.
    - **2. Telemetry Triggers:** `:status` checks `bin/experience-log.sh summary --min-tickets 2` and nudges `/dev-workflow:evolve` when recurring patterns cross threshold.
    - **3. Isolated Meta-Agent (`Propose`):** when host supports subagents, `:evolve` runs synthesis in a fresh context reading only `experience-log.sh summary`, targeted skill/rule diffs, and `references/harness2.md` (not mid-ticket reasoning).
    - **4. Eval Probe (`bin/evolve-eval.sh`):** deterministic gate run before any plugin edit is accepted:

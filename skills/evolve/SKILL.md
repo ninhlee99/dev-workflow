@@ -23,7 +23,7 @@ Apply `references/skill-quality.md`, `references/harness2.md`, and `references/l
    - Run `bin/experience-log.sh budget --strict` to inspect current `AGENTS.md` and `SKILL.md` line headroom.
    - Also scan recent `08-semantic-audit.md` (`INCOHERENT` pairs) and `06c-fix-log.md` (`P0`/`P1` clusters) in active workspaces when `--project` or workspace path is given.
    - If telemetry has zero recurring gaps and user gave no target, report healthy telemetry and stop cleanly.
-   - **Anti-regression review:** for each rule applied by an earlier `evolve_applied` event, compare the 5 tickets after it with the 5 before. If it grew `start`/`clarify`/`SKILL.md` line counts but did not reduce `fix_loop`/`gate_fail`/`review_fix` for its pattern, propose rolling it back (same confirm flow as any plugin edit).
+   - **Anti-regression review:** for each rule applied by an earlier `evolve_applied` event, inspect `events.jsonl` around its `ts` to compare the 5 tickets after it with the 5 before. If it grew `start`/`clarify`/`SKILL.md` line counts but did not reduce `fix_loop`/`gate_fail`/`review_fix` for its pattern, propose rolling it back (same confirm flow as any plugin edit).
 
 2. **Classify scope (Promotion Rule).**
    - Single repo / single project domain trap -> **Project promotion** (`:coaching` update to `domain-knowledge/` or project `PROJECT.md`).

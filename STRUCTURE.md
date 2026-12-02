@@ -48,7 +48,7 @@ dev-workflow/
 │   ├── risk.md                     # P0/P1/P2 + timeboxes
 │   ├── security.md                 # P0 02b-security
 │   ├── pilot.md                    # Pilot ops
-│   ├── maturity.md                 # Expert rubric (≥8)
+│   ├── maturity.md                 # Expert rubric (≥9)
 │   ├── enforce.md                  # Checker flags
 │   ├── project-root.md             # Path resolution
 │   ├── learning.md / coaching.md
