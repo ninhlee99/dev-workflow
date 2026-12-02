@@ -70,7 +70,12 @@ HOME_P="$DEV_WORKFLOW_PROJECT_HOME"
 SLUG="$DEV_WORKFLOW_PROJECT_SLUG_RESOLVED"
 WDIR="$HOME_P/worklogs/$TICKET"
 mkdir -p "$WDIR"
-printf '%s\n' "$TICKET" >"$HOME_P/worklogs/.active-ticket"
+ACTIVE_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+{
+  printf '%s\n' "$TICKET"
+  # Hooks fall back to this ticket only on the same branch (see resolve-paths.sh).
+  if [[ -n "$ACTIVE_BRANCH" && "$ACTIVE_BRANCH" != "HEAD" ]]; then printf 'branch: %s\n' "$ACTIVE_BRANCH"; fi
+} >"$HOME_P/worklogs/.active-ticket"
 
 TODAY="$(date +%Y-%m-%d)"
 created=0

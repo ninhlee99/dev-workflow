@@ -392,8 +392,10 @@ resolve_ticket_worklog_from_cwd() {
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   [[ -n "$branch" && "$branch" != "HEAD" ]] || return 1
   if [[ "$branch" =~ ([A-Za-z][A-Za-z0-9]*-[0-9]+|adhoc-[a-z0-9-]+) ]]; then
-    if resolve_worklog_vars "${BASH_REMATCH[1]}" "" 2>/dev/null; then
-      DEV_WORKFLOW_TICKET_RESOLVED="${BASH_REMATCH[1]}"
+    # Copy before calling out: any [[ =~ ]] in a callee would overwrite BASH_REMATCH.
+    local branch_ticket="${BASH_REMATCH[1]}"
+    if resolve_worklog_vars "$branch_ticket" "" 2>/dev/null; then
+      DEV_WORKFLOW_TICKET_RESOLVED="$branch_ticket"
       return 0
     fi
   fi
@@ -403,8 +405,19 @@ resolve_ticket_worklog_from_cwd() {
     return 0
   fi
   if resolve_project_home "" 2>/dev/null && [[ -f "${DEV_WORKFLOW_PROJECT_HOME}/worklogs/.active-ticket" ]]; then
-    local active_t
+    # .active-ticket = line 1 ticket, optional "branch: <name>" line (worklog-init).
+    # A recorded branch must match HEAD, so a push from main or from a sibling
+    # terminal's branch is never gated as the active ticket. Legacy files without
+    # a branch never apply on default branches.
+    local active_t active_b
     active_t="$(head -1 "${DEV_WORKFLOW_PROJECT_HOME}/worklogs/.active-ticket" | tr -d '[:space:]')"
+    active_b="$(sed -nE 's/^branch:[[:space:]]*//p' "${DEV_WORKFLOW_PROJECT_HOME}/worklogs/.active-ticket" | head -1 | tr -d '[:space:]')"
+    if [[ -n "$active_b" && "$active_b" != "$branch" ]]; then
+      return 1
+    fi
+    if [[ -z "$active_b" && "$branch" =~ ^(main|master|develop|trunk)$ ]]; then
+      return 1
+    fi
     if [[ -n "$active_t" ]] && resolve_worklog_vars "$active_t" "${DEV_WORKFLOW_PROJECT_SLUG_RESOLVED:-}" 2>/dev/null; then
       DEV_WORKFLOW_TICKET_RESOLVED="$active_t"
       return 0

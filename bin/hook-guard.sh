@@ -159,7 +159,9 @@ worklog="$DEV_WORKFLOW_WORKLOG_DIR"
 # commits tracked unstaged edits, so scan those too.
 if [[ "$action" == "commit" ]]; then
   staged_diff="$(git diff --cached -U0 2>/dev/null || true)"
-  if printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-[A-Za-z]*a[A-Za-z]*|--all)([[:space:]]|$)'; then
+  # Only flags of the `git commit` segment count (`ls -la && git commit` is not -a).
+  commit_args="$(printf '%s' "$cmd" | sed -nE 's/.*(^|[^[:alnum:]_-])commit([[:space:]][^;&|]*)?.*/\2/p' | head -1)"
+  if printf '%s' "$commit_args" | grep -qE '(^|[[:space:]])(-[A-Za-z]*a[A-Za-z]*|--all)([[:space:]]|$)'; then
     staged_diff="$staged_diff
 $(git diff -U0 2>/dev/null || true)"
   fi

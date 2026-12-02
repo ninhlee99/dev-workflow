@@ -38,6 +38,17 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `evolve-eval.sh` syntax-checked only `install.sh` (`bash -n a b` parses `a`); now checks each file.
 - `mini-task.sh verify`: `valid` in the Test matrix is word-bounded (`invalid` no longer counts);
   `route` detects Claude Code via `CLAUDE_CODE_CHILD_SESSION` / `CLAUDE_CODE_ENTRYPOINT`.
+- `hook-session.sh` (behavior change) now activates only in repos of a dev-workflow project (PROJECT.md
+  Repos table, `.dev-workflow.json`, or inside a workspaces root); `DEV_WORKFLOW_HARNESS_ALWAYS=1`
+  restores always-on. The telemetry nudge reads `summary --json`.
+- `.active-ticket` now records the branch (`branch: <name>`); hooks fall back to it only on that branch,
+  and a legacy file never applies on `main`/`master`/`develop`/`trunk`.
+- `mini-task.sh`: codex/cursor tiers resolve to `inherit` instead of invented model ids (set
+  `DEV_WORKFLOW_MODEL_T1..T3`); Test matrix rejects status words (`edge: TODO`, `invalid=1 failed`)
+  but no longer prose like "rejects failed login"; optional `Builder agent` must differ from
+  `Reviewer agent`; packets under a P0/P1 worklog require a real Negative control (not N/A).
+- `hook-guard.sh` checks `-a/--all` only in the `git commit` segment; `experience-log.sh budget --strict`
+  now fails over-budget references instead of only warning.
 - Trivial-lane detection is now one shared helper (`bin/lib/trivial.sh`) used by `check-gates.sh`,
   `hook-guard.sh`, and `hook-stop.sh`. It accepts only the canonical
   `Trivial: …, duplicate-scan clean, Risk=P2` line. Bold, `no`, `TBD` and placeholder values no

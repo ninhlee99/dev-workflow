@@ -664,7 +664,7 @@ assert_success "evolve-eval.sh --skip-suites passes cleanly" \
 
 # 15. Parallel mini-task workflow, token-sharing context pack, and smart model routing
 assert_output "mini-task route assigns T1-LITE/flash_lite + micro-batch for small P2 refactor" \
-  '"tier":"T1-LITE".*"dispatch":"micro-batch".*"agy":"flash_lite".*"claude":"haiku".*"codex":"codex-mini"' \
+  '"tier":"T1-LITE".*"dispatch":"micro-batch".*"agy":"flash_lite".*"claude":"haiku".*"codex":"inherit"' \
   "$ROOT/bin/mini-task.sh" route --risk P2 --type refactor --complexity low --tasks 3 --avg-lines 10 --json
 
 assert_output "mini-task route selects T1-LITE for P2 mini-review and T2-STD for P1 mini-review" \
@@ -680,7 +680,7 @@ assert_output "mini-task route assigns parallel-workers for 12 independent tasks
   "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --tasks 12 --avg-lines 30 --json
 
 assert_output "mini-task route escalates T2-STD to T3-PRO/opus on retry >= 2" \
-  '"tier":"T3-PRO".*"agy":"pro".*"claude":"opus".*"codex":"codex-high"' \
+  '"tier":"T3-PRO".*"agy":"pro".*"claude":"opus".*"codex":"inherit"' \
   "$ROOT/bin/mini-task.sh" route --risk P1 --type feature --complexity med --retry 2 --json
 
 cp -R "$git_proj/worklogs/HYGIENE-1" "$git_proj/worklogs/MT-TEST"
@@ -706,6 +706,7 @@ cat >"$git_proj/worklogs/MT-TEST/mini-tasks/MT-001.md" <<'EOF'
 - **Why RED proves:** handler not registered yet
 - **GREEN command:** npm test tests/a.test.ts
 - **GREEN result:** PASS — 7 passed
+- **Negative control:** removed guard -> RED (expected reject, got accept) -> restored -> GREEN
 - **Reviewer agent:** reviewer-mt-001
 - **Reviewer tier:** T1-LITE
 - **Reviewed diff:** src/a.ts, tests/a.test.ts
@@ -737,6 +738,7 @@ cat >"$git_proj/worklogs/MT-TEST/mini-tasks/MT-002.md" <<'EOF'
 - **Why RED proves:** missing validation
 - **GREEN command:** npm test tests/b.test.ts
 - **GREEN result:** PASS — 1 passed
+- **Negative control:** removed guard -> RED (expected reject, got accept) -> restored -> GREEN
 - **Reviewer agent:** self
 - **Reviewer tier:** T2-STD
 - **Reviewed diff:** src/b.ts
@@ -821,7 +823,7 @@ assert_success "AUDIT/G9 accept Unicode human names and colon-separated Dashboar
 
 assert_output "hook-session emits SessionStart Harness² activation injectSteps" \
   '"injectSteps".*Harness.*agent is active' \
-  bash -c 'printf '\''{"cwd":"."}'\'' | "$1/bin/hook-session.sh"' _ "$ROOT"
+  env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" bash -c 'printf '\''{"cwd":"%s"}'\'' "$2" | "$1/bin/hook-session.sh"' _ "$ROOT" "$real_repo"
 
 # 16. Zero python3 invocations in bin/ or tests/
 if ! grep -rnE '(^|[[:space:]]|`)python3[[:space:]]+-[[:space:]c]' "$ROOT/bin" "$ROOT/tests" >/dev/null 2>&1 &&
@@ -832,7 +834,7 @@ else
 fi
 
 # 17. Hardened fixes: Claude hooks, hook-stop without 05-impl-log, mini-task verify/route/collision, check-gates G1/G7/G8
-hook_cc_session="$(printf '{"hook_event_name":"SessionStart","cwd":"."}' | "$ROOT/bin/hook-session.sh")"
+hook_cc_session="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
 printf '%s' "$hook_cc_session" | grep -q '"hookSpecificOutput"' && ok "hook-session emits Claude hookSpecificOutput when Claude payload detected" || bad "hook-session emits Claude hookSpecificOutput when Claude payload detected"
 
 assert_output "mini-task route ignores ambient CODEX_HOME and selects solo-inline for 2-task med P1" \
@@ -1005,7 +1007,7 @@ assert_failure "mini-task dag-check catches cycle and wave inversion" "$ROOT/bin
 # worklog-init + hook-guard bash -c + nested cwd string safety + diff-hygiene
 assert_success "worklog-init initializes ticket skeleton and .active-ticket" \
   env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-1 --project myproj --type Bug --risk P1 --ui no
-if [[ -f "$git_proj/worklogs/INIT-1/02-spec.md" ]] && grep -q '☑ Bug' "$git_proj/worklogs/INIT-1/02-spec.md" && [[ "$(cat "$git_proj/worklogs/.active-ticket")" == "INIT-1" ]]; then
+if [[ -f "$git_proj/worklogs/INIT-1/02-spec.md" ]] && grep -q '☑ Bug' "$git_proj/worklogs/INIT-1/02-spec.md" && [[ "$(head -1 "$git_proj/worklogs/.active-ticket")" == "INIT-1" ]]; then
   ok "worklog-init pre-ticks Type/Risk/UI and sets .active-ticket"
 else
   bad "worklog-init pre-ticks Type/Risk/UI and sets .active-ticket"
@@ -1280,6 +1282,59 @@ mkdir -p "$dh_repo/worklogs/X-1"
 printf 'Review note: found it.only( and debugger; in a.js\n' >"$dh_repo/worklogs/X-1/06-review-qa.md"
 assert_success "diff-hygiene skips untracked worklog notes" "$ROOT/bin/diff-hygiene.sh" --repo "$dh_repo"
 rm -rf "$dh_repo/worklogs"
+
+# --- Round-2 hardening: session gating, branch-bound .active-ticket, matrix wording, builder!=reviewer, P0/P1 negative control, strict budget
+hs_out_repo="$tmp_root/not-a-workflow-repo"
+mkdir -p "$hs_out_repo" && git -C "$hs_out_repo" init -q
+hs_silent="$(cd "$hs_out_repo" && printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$hs_out_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+[[ "$hs_silent" == '{}' ]] && ok "hook-session stays silent outside a dev-workflow repo" || bad "hook-session stays silent outside a dev-workflow repo"
+hs_active="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+printf '%s' "$hs_active" | grep -q 'additionalContext' && ok "hook-session activates in a repo declared by PROJECT.md" || bad "hook-session activates in a repo declared by PROJECT.md"
+hs_forced="$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$hs_out_repo" | DEV_WORKFLOW_HARNESS_ALWAYS=1 DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-session.sh")"
+printf '%s' "$hs_forced" | grep -q 'additionalContext' && ok "hook-session DEV_WORKFLOW_HARNESS_ALWAYS=1 opts back in" || bad "hook-session DEV_WORKFLOW_HARNESS_ALWAYS=1 opts back in"
+
+at_file="$git_proj/worklogs/.active-ticket"
+at_saved="$(cat "$at_file" 2>/dev/null || true)"
+git -C "$real_repo" checkout -q -B main
+printf 'HOOK-1\n' >"$at_file"
+at_main="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$at_main" == '{}' ]] && ok "legacy .active-ticket never gates pushes on main" || bad "legacy .active-ticket never gates pushes on main"
+git -C "$real_repo" checkout -q -B chore/cleanup
+printf 'HOOK-1\nbranch: feat/other\n' >"$at_file"
+at_other="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+[[ "$at_other" == '{}' ]] && ok ".active-ticket recorded for another branch does not apply" || bad ".active-ticket recorded for another branch does not apply"
+printf 'HOOK-1\nbranch: chore/cleanup\n' >"$at_file"
+at_same="$(printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git push origin HEAD"},"cwd":"%s"}' "$real_repo" | DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/hook-guard.sh")"
+printf '%s' "$at_same" | grep -q '"permissionDecision":"ask"' && ok ".active-ticket on its own branch still gates pushes" || bad ".active-ticket on its own branch still gates pushes"
+printf '%s\n' "$at_saved" >"$at_file"
+(cd "$real_repo" && env DEV_WORKFLOW_WORKSPACES_ROOT="$tmp_root/ext-root" "$ROOT/bin/worklog-init.sh" INIT-2 --project myproj >/dev/null 2>&1)
+grep -qx 'branch: chore/cleanup' "$at_file" && [[ "$(head -1 "$at_file")" == "INIT-2" ]] && ok "worklog-init records the branch in .active-ticket" || bad "worklog-init records the branch in .active-ticket"
+
+mt_r2="$tmp_root/mt-round2"
+mkdir -p "$mt_r2"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=2 passed (rejects failed login); edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_success "mini-task verify accepts 'failed' inside a case description" "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=2 passed; edge: TODO; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects 'edge: TODO'" 'Test matrix' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+sed -E 's/^- \*\*Test matrix:\*\*.*/- **Test matrix:** valid=2 passed; invalid=1 failed; edge=1 passed; security=1 passed/' \
+  "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects 'invalid=1 failed'" 'Test matrix' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+mt_rev="$(_mt_rev() { sed -nE 's/^- \*\*Reviewer agent:\*\*[[:space:]]*//p' "$mt_res_dir/MT-001.md" | head -1; }; _mt_rev)"
+awk -v r="$mt_rev" '/Reviewer agent:/ { print "- **Builder agent:** " r } { print }' "$mt_res_dir/MT-001.md" >"$mt_r2/MT-001.md"
+assert_failure_output "mini-task verify rejects Builder agent == Reviewer agent" 'Builder agent' "$ROOT/bin/mini-task.sh" verify "$mt_r2/MT-001.md"
+mkdir -p "$mt_r2/p1/mini-tasks"
+printf '# T\n- Risk: ☑ P1\n' >"$mt_r2/p1/INDEX.md"
+grep -v 'Negative control' "$mt_res_dir/MT-001.md" >"$mt_r2/p1/mini-tasks/MT-001.md"
+assert_failure_output "mini-task verify requires a Negative control on a P1 worklog" 'Negative control' "$ROOT/bin/mini-task.sh" verify "$mt_r2/p1/mini-tasks/MT-001.md"
+awk '/GREEN result:/ { print; print "- **Negative control:** N/A"; next } { print }' "$mt_res_dir/MT-001.md" | grep -v 'Negative control:\*\* removed' >"$mt_r2/p1/mini-tasks/MT-001.md"
+assert_failure_output "mini-task verify rejects Negative control N/A on a P1 worklog" 'Negative control' "$ROOT/bin/mini-task.sh" verify "$mt_r2/p1/mini-tasks/MT-001.md"
+
+assert_failure_output "experience-log budget --strict fails an over-budget reference" 'FAIL budget: references/' \
+  env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget --strict
+assert_success "experience-log budget (non-strict) only warns on an over-budget reference" \
+  env DEV_WORKFLOW_MAX_REF_LINES=5 "$ROOT/bin/experience-log.sh" budget
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

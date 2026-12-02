@@ -76,12 +76,8 @@ _model_for_host() {
     claude:T1-LITE) printf 'haiku\n' ;;
     claude:T2-STD)  printf 'sonnet\n' ;;
     claude:T3-PRO)  printf 'opus\n' ;;
-    codex:T1-LITE)  printf 'codex-mini\n' ;;
-    codex:T2-STD)   printf 'codex-standard\n' ;;
-    codex:T3-PRO)   printf 'codex-high\n' ;;
-    cursor:T1-LITE) printf 'fast-lite\n' ;;
-    cursor:T2-STD)  printf 'standard\n' ;;
-    cursor:T3-PRO)  printf 'reasoning-pro\n' ;;
+    # codex/cursor expose no stable tier aliases: inherit the session model unless
+    # DEV_WORKFLOW_MODEL_T1..T3 name real ids (never emit invented ones).
     *)              printf 'inherit\n' ;;
   esac
 }
@@ -276,7 +272,7 @@ cmd_verify() {
   [[ -n "$file" && -f "$file" ]] || { echo "FAIL: missing mini-task packet: $file" >&2; return 1; }
   local fails=0
   local tid wave tier files test_path ac inv tmatrix seccheck red_cmd red_res why_red green_cmd green_res negctl verdict
-  local rev_agent rev_tier rev_diff rev_findings rev_verdict
+  local rev_agent rev_tier rev_diff rev_findings rev_verdict builder_agent
   tid="$(_field_val "$file" "Task ID")"
   wave="$(_field_val "$file" "Wave")"
   tier="$(_field_val "$file" "Model tier")"
@@ -292,6 +288,7 @@ cmd_verify() {
   green_cmd="$(_field_val "$file" "GREEN command")"
   green_res="$(_field_val "$file" "GREEN result")"
   negctl="$(_field_val "$file" "Negative control")"
+  builder_agent="$(_field_val "$file" "Builder agent")"
   rev_agent="$(_field_val "$file" "Reviewer agent")"
   rev_tier="$(_field_val "$file" "Reviewer tier")"
   rev_diff="$(_field_val "$file" "Reviewed diff")"
@@ -322,8 +319,10 @@ cmd_verify() {
       echo "FAIL [$file]: Test matrix must cover valid, invalid, edge, and security cases (got '$tmatrix')" >&2
       fails=$((fails + 1))
     fi
-    if printf '%s' "$tm_lc" | grep -qE '(valid|invalid|edge|security)[[:space:]]*[:=][[:space:]]*0([^0-9]|$)|todo|skip|fail'; then
-      echo "FAIL [$file]: Test matrix contains zero/todo/skip/fail case count" >&2
+    # Reject a zero count, a non-zero failed/skipped/todo count, or a status word
+    # right after a case (`edge: TODO`). Prose like "rejects failed login" is fine.
+    if printf '%s' "$tm_lc" | grep -qE '(valid|invalid|edge|security)[[:space:]]*[:=][[:space:]]*(0([^0-9]|$)|(todo|tbd|skip(ped)?|fail(ed|ing)?|pending)([^[:alnum:]]|$))|[:=][[:space:]]*[0-9]+[[:space:]]+(failed|failing|skipped|todo|pending)([^[:alnum:]]|$)|(^|[^0-9])[1-9][0-9]*[[:space:]]+(failed|failing|failures?|skipped)([^[:alnum:]]|$)'; then
+      echo "FAIL [$file]: Test matrix has a zero, failed, skipped or todo case" >&2
       fails=$((fails + 1))
     fi
   fi
@@ -341,13 +340,30 @@ cmd_verify() {
     echo "FAIL [$file]: GREEN result must record PASS" >&2
     fails=$((fails + 1))
   fi
-  # Optional for older packets; once the line exists it must be filled (P0/P1 proof or N/A).
-  if grep -qiE '^[-*[:space:]]*\*{0,2}Negative control' "$file" && _placeholder "$negctl"; then
+  # Required with real proof (not N/A) when the owning worklog is P0/P1
+  # (mini-tasks/../INDEX.md); otherwise optional, but once present it must be filled.
+  local pkt_risk="" pkt_index
+  pkt_index="$(cd "$(dirname "$file")/.." 2>/dev/null && pwd)/INDEX.md"
+  if [[ -f "$pkt_index" ]] && grep -qE '(☑|\[[xX]\])[[:space:]]*P[01]' "$pkt_index"; then
+    pkt_risk="P0/P1"
+  fi
+  if [[ -n "$pkt_risk" ]]; then
+    if _placeholder "$negctl" || printf '%s' "$negctl" | grep -qiE '^(n/?a|none|not recorded)([^[:alnum:]]|$)'; then
+      echo "FAIL [$file]: $pkt_risk ticket requires a Negative control (guard removed -> RED -> restored -> GREEN), got '$negctl'" >&2
+      fails=$((fails + 1))
+    fi
+  elif grep -qiE '^[-*[:space:]]*\*{0,2}Negative control' "$file" && _placeholder "$negctl"; then
     echo "FAIL [$file]: Negative control left as placeholder (record guard-removed RED, or N/A for P2)" >&2
     fails=$((fails + 1))
   fi
   if _placeholder "$rev_agent" || printf '%s' "$rev_agent" | grep -qiE '^(self|same|same-agent|builder)$|self-review'; then
     echo "FAIL [$file]: Reviewer agent must be an independent agent (got '$rev_agent')" >&2
+    fails=$((fails + 1))
+  fi
+  if ! _placeholder "$builder_agent" && ! _placeholder "$rev_agent" && \
+     [[ "$(printf '%s' "$builder_agent" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')" == \
+        "$(printf '%s' "$rev_agent" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')" ]]; then
+    echo "FAIL [$file]: Reviewer agent is the Builder agent ('$rev_agent') — review must be independent" >&2
     fails=$((fails + 1))
   fi
   if _placeholder "$rev_tier" || ! printf '%s' "$rev_tier" | grep -qiE '^(T1-LITE|T2-STD|T3-PRO)([[:space:](]|$)'; then

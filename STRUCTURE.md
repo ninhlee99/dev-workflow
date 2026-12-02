@@ -19,7 +19,7 @@ dev-workflow/
 │   ├── mini-task.sh                # Parallel mini-task routing, DAG check, verify & merge
 │   ├── worklog-init.sh             # One-call worklog skeleton generator from templates/
 │   ├── diff-hygiene.sh             # Deterministic diff/secret/debugger/focused-test scan
-│   ├── hook-session.sh             # SessionStart auto-activation for Harness² agent
+│   ├── hook-session.sh             # SessionStart Harness² activation (dev-workflow repos only)
 │   ├── hook-guard.sh               # PreToolUse commit/push gate guard
 │   ├── hook-stop.sh                # Stop dirty-build G6 reminder
 │   ├── pilot-score.sh              # 10-ticket measurable success bar

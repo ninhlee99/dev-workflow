@@ -2,7 +2,7 @@
 
 - **Task ID:** MT-001
 - **Wave:** 1
-- **Model tier:** T2-STD (flash / sonnet / codex-standard)
+- **Model tier:** T2-STD (agy flash / claude sonnet / codex+cursor inherit)
 - **AC / claim:** AC-01 / C-01
 - **Owned files:** `src/example/file.ext`, `tests/example/file_test.ext`
 - **Test path:** `tests/example/file_test.ext`
@@ -15,6 +15,7 @@
 - **GREEN command:** `<exact test command>`
 - **GREEN result:** PASS — <summary count / exit 0>
 - **Negative control:** <guard removed → RED for the stated reason → restored → GREEN> (P0/P1; `N/A` for P2)
+- **Builder agent:** <subagent id/name that wrote this slice>
 - **Reviewer agent:** <isolated reviewer subagent id/name — never self>
 - **Reviewer tier:** T1-LITE | T2-STD | T3-PRO (`mini-task.sh route --stage mini-review`)
 - **Reviewed diff:** `<files / hunk / commit reviewed>`

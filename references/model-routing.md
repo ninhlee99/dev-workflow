@@ -4,11 +4,11 @@ Coordinator assigns each subagent / stage the **cheapest model tier that preserv
 
 ## Tier Matrix
 
-| Tier | Workload profile | Antigravity (`agy`) | Claude Code | Codex CLI |
+| Tier | Workload profile | Antigravity (`agy`) | Claude Code | Codex CLI / Cursor (no stable tier aliases; set `DEV_WORKFLOW_MODEL_T1..T3`) |
 |---|---|---|---|---|
-| **T1-LITE** | Bounded `P2`/`Refactor`/`Test`/`Docs` (`complexity=low`), file/symbol lookup, status scan, fixture gen, `P2` `mini-review` | `flash_lite` | `haiku` | `codex-mini` |
-| **T2-STD** | Standard `P1`/`P2` feature/API/UI slice implementation, unit/integration TDD, `:spec`/`:clarify`/`:plan`, `P1` `mini-review` | `flash` | `sonnet` | `codex-standard` |
-| **T3-PRO** | `P0` (authz/money/PII/migrations), `complexity=high` architecture/root-cause/`mini-review`, isolated `P0`/`P1` `:review` & `:audit` | `pro` | `opus` | `codex-high` |
+| **T1-LITE** | Bounded `P2`/`Refactor`/`Test`/`Docs` (`complexity=low`), file/symbol lookup, status scan, fixture gen, `P2` `mini-review` | `flash_lite` | `haiku` | `inherit` |
+| **T2-STD** | Standard `P1`/`P2` feature/API/UI slice implementation, unit/integration TDD, `:spec`/`:clarify`/`:plan`, `P1` `mini-review` | `flash` | `sonnet` | `inherit` |
+| **T3-PRO** | `P0` (authz/money/PII/migrations), `complexity=high` architecture/root-cause/`mini-review`, isolated `P0`/`P1` `:review` & `:audit` | `pro` | `opus` | `inherit` |
 
 ## Selection Rules
 

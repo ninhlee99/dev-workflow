@@ -6,7 +6,7 @@
 #     --min-count   total events per pattern
 #     --min-tickets distinct tickets OR distinct projects per pattern (recurrence rule)
 #     --ticket      only events of one ticket (per-ticket loop cost for :status)
-#   experience-log.sh budget [--strict]
+#   experience-log.sh budget [--strict]   (--strict: references over DEV_WORKFLOW_MAX_REF_LINES also FAIL)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -206,7 +206,12 @@ cmd_budget() {
   for sf in "$root"/references/*.md; do
     lines="$(wc -l < "$sf" | tr -d ' ')"
     if [[ "$lines" -gt "$max_ref" ]]; then
-      echo "WARN budget: references/$(basename "$sf") has $lines lines (> $max_ref) — consider splitting"
+      if [[ "$strict" -eq 1 ]]; then
+        echo "FAIL budget: references/$(basename "$sf") has $lines lines (> $max_ref)"
+        fails=$((fails + 1))
+      else
+        echo "WARN budget: references/$(basename "$sf") has $lines lines (> $max_ref) — consider splitting"
+      fi
     fi
   done
   shopt -u nullglob
