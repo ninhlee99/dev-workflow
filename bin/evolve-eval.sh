@@ -77,7 +77,13 @@ done
 bundle_built=0
 [[ -d "$PLUGIN_DIR/hosts/antigravity/bin" ]] && bundle_built=1
 if [[ "$bundle_built" -eq 1 ]]; then
-  for sub in bin rules agents references templates skills assets hooks.json; do
+  for a in "$PLUGIN_DIR"/agents/*.md; do
+    if ! bash "$PLUGIN_DIR/hosts/antigravity/agy-agent.sh" "$a" | cmp -s - "$PLUGIN_DIR/hosts/antigravity/agents/$(basename "$a")"; then
+      echo "FAIL: hosts/antigravity/agents out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
+      exit 1
+    fi
+  done
+  for sub in bin rules references templates skills assets hooks.json; do
     if ! diff -rq -x _vendor "$PLUGIN_DIR/$sub" "$PLUGIN_DIR/hosts/antigravity/$sub" >/dev/null 2>&1; then
       echo "FAIL: hosts/antigravity/$sub out of sync (run bash hosts/antigravity/rebuild.sh)" >&2
       exit 1

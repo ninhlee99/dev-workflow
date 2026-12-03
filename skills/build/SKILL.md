@@ -65,9 +65,11 @@ caught something; it's red because the function is missing. Read the RED failure
 not just its color, before writing "why RED proves the missing behavior" — a coincidentally-typed
 error is not proof the validation logic exists yet.
 
-Also invoke the `tdd` skill for a more thorough red-green-refactor treatment (refactor-phase
-discipline, project-specific test patterns) on top of the required cycle above — it does not
-replace the required cycle. dev-workflow installs `tdd` automatically if it isn't already present.
+Also invoke the `tdd` skill for a more thorough red-green-refactor treatment (tracer bullet,
+incremental loop, refactor discipline, project test patterns) on top of the required cycle above — it
+does not replace it. **Skip tdd's "Planning" approvals here:** `04-plan.md` and the confirmed scope
+already are that approval, so do not add a stop; a real interface or scope gap routes to `:plan`/`:clarify`.
+dev-workflow installs `tdd` automatically if it isn't already present.
 **Anti-mock-drift & runtime trap guards:** follow `domain-knowledge/conventions.md` if present. Mock only external boundaries (3rd-party HTTP/clock/mail) — never mock the unit under test or invent unverified FE/BE payload shapes. Queries, scopes, and migrations are tested against the project's test DB (or an in-memory equivalent), not a mocked ORM.
 **Negative control (P0/P1, required):** after GREEN, temporarily remove or invert the new guard/condition and re-run the test — it must go RED for the stated reason; restore and re-run GREEN. Record it as `**Negative control:**` in the slice. A test that stays green with the fix removed proves nothing. Before finishing, verify UTC/timezone, Decimal/integer money (never float), idempotency/DB transaction scope (no external HTTP inside open DB transactions), and UI double-submit/abort cleanup.
 **Commit policy:** commit the verified slices, then fill **Commit SHA** (`git rev-parse HEAD`) at

@@ -17,7 +17,12 @@ cp -R "$ROOT/skills" "$DEST/skills"
 rm -rf "$DEST/skills/_vendor"
 [[ -d "$ROOT/assets" ]] && cp -R "$ROOT/assets" "$DEST/assets"
 [[ -d "$ROOT/rules" ]] && cp -R "$ROOT/rules" "$DEST/rules"
-[[ -d "$ROOT/agents" ]] && cp -R "$ROOT/agents" "$DEST/agents"
+if [[ -d "$ROOT/agents" ]]; then
+  mkdir -p "$DEST/agents"
+  for a in "$ROOT/agents"/*.md; do
+    bash "$DEST/agy-agent.sh" "$a" >"$DEST/agents/$(basename "$a")"
+  done
+fi
 [[ -f "$ROOT/hooks.json" ]] && cp "$ROOT/hooks.json" "$DEST/hooks.json"
 for d in "$DEST/skills"/*; do
   [[ -d "$d" ]] || continue

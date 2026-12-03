@@ -5,9 +5,7 @@ description: >-
   MT-xxx slice strictly inside Owned files with 4-axis TDD, coordinates live
   with sibling Wave peers and Peer Reviewer via send_message, and writes packet
   evidence.
-subagent: true
-mainAgent: false
-tools: [read_file, edit_file, write_file, run_command, send_message]
+tools: Read, Edit, Write, Bash, SendMessage
 ---
 
 # dev-workflow:builder (Parallel Wave Worker)

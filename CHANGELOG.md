@@ -10,6 +10,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Plugin agents declare Claude Code tool names; the Antigravity bundle translates them at build time.
+- `:spec`/`:start` state that the Refactor shortcut is not for P0.
+- `:start` G0 bootstrap exception is now consistent across workflow and stage-contract docs.
+- `:start` AUDIT sign-off shows the composed `AUDIT CONFIRM:` line back before writing it.
+- `:build` no longer inherits the `tdd` skill's planning approval stop; `:ship` presets are a table.
+- `tests/regression.sh` R30 no longer trips bash 3.2 brace expansion in its `sed` pattern.
 - `hook-guard.sh`: scans what the same command is about to commit (`git add x && git commit`,
   `add -f`/`-u`/pathspec files, `xargs git add`, `git commit <path>`) for secrets and CONFIRM G3,
   including new files; an unfinished scan asks, leaves no process behind and stays inside the hook

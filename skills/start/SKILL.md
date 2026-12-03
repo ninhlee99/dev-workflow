@@ -35,7 +35,7 @@ Reads: `references/project-root.md`, `references/locale.md`, `references/task-is
   balloons (that file alone owns the signal and backstop). Otherwise it is one ticket, any size.
 - **Never silently mutate `domain-knowledge/`.** G0 FAIL because it is missing on a fresh repo → ask
   once (in `Chat locale`) to run a fast 60s `:learning` bootstrap (`PROJECT.md` + `Verified
-  commands` + skeleton), then continue into step 1. Exists but stale/contradicted → stop and tell the
+  commands` + skeleton), then continue into step 1 (on no → stop, point to `:learning`). Exists but stale/contradicted → stop and tell the
   user to run `:coaching`, then `:start` again.
 
 ## Step 1 — one deep analysis pass, before asking anything
@@ -45,7 +45,8 @@ repeated question rounds mid-build — do not shortcut it to reach code.
 
 1. Classify `Type:` and run **that type's strategy** (`ba-integrity.md`). For Bug, turn an
    `INFERRED` root cause into `OBSERVED` with a read-only probe or minimal repro before asking.
-   **Refactor routes differently regardless of size:** if every claim is provably
+   **Refactor routes differently regardless of size, but not for P0** (check `risk.md` "How to
+   choose" before taking this route; P0 runs every stage): if every claim is provably
    behavior-preserving, say so once and go straight to `:build <Ticket>`, writing a minimal
    `Type: Refactor` header in `02-spec.md` + `INDEX.md` so G1 stays valid. Any claim that isn't →
    normal steps.
@@ -127,7 +128,9 @@ that isn't P2-soft.
 - **P1/P2:** after `:check` (G8) PASS, pre-fill `07-ship.md` (never push or merge), run
   `check-gates.sh <Ticket> --project <slug> --min G9` (`--strict` for P1; omit `--strict` for P2/Refactor when optional gates were skipped), then check `references/risk.md` "Small-P1 audit exception" (if eligible, mark `Small-P1: eligible` in `INDEX.md` and offer the skip; otherwise run `:audit` in a fresh isolated subagent, or record
   the P2 optional skip) and present **one combined ship + audit summary**. One reply
-  (`"ship <tên>"`) records `AUDIT CONFIRM:` and runs `--min AUDIT --strict` (P2 skipping AUDIT:
+  (`"ship <tên>"`) authorizes `AUDIT CONFIRM:` under the same rule as `skills/confirm/SKILL.md` steps 3–5
+  (compose `AUDIT CONFIRM: <Ticket> <Name> <YYYY-MM-DD>`, show it back once, forbidden names apply,
+  write only if uncontested; a bare "ship" with no name → ask, never fill it in), then runs `--min AUDIT --strict` (P2 skipping AUDIT:
   `--min G9`).
 
 ## Forbid

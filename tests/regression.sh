@@ -1754,6 +1754,8 @@ printf -- '- **Risk:** ☑ P0\n- **Type:** ☑ Refactor\n' >"$OW/INDEX.md"
 : >"$O/repo/code.py"; git -C "$O/repo" add code.py
 [[ "$(o_hook 'git commit -m x')" == *'CONFIRM G3'* ]] && ok "open: P0 Refactor still needs CONFIRM G3" || bad "open: P0 Refactor still needs CONFIRM G3"
 grep -q 'not for P0' "$ROOT/references/risk.md" && grep -q 'not for P0' "$ROOT/references/stage-contract.md" && ok "open: docs agree Refactor shortcut is not for P0" || bad "open: docs agree Refactor shortcut is not for P0"
+grep -q 'not for P0' "$ROOT/skills/spec/SKILL.md" && grep -q 'not for P0' "$ROOT/skills/start/SKILL.md" && grep -q 'not for P0' "$ROOT/references/ba-integrity.md" && ok "skills carry the Refactor P0 exception" || bad "skills carry the Refactor P0 exception"
+if grep -h '^tools:' "$ROOT"/agents/*.md | grep -qE '\[|read_file|run_command'; then bad "plugin agents use Claude tool names"; else ok "plugin agents use Claude tool names"; fi
 rm -rf "$O"
 
 # --- Fifth review P2 follow-ups ---
@@ -1858,7 +1860,7 @@ r7_ask "R38 a thousand add paths are still scanned" "git add $many_paths new.js 
 printf 'k=%s\n' "$key" >"$R7/repo/other.js"
 r7_quiet "R39 many paths do not widen the scan to files left out" "git add $many_paths && git commit -m x" "git add -u $many_paths && git commit -m x"
 rm "$R7/repo/new.js" "$R7/repo/other.js"
-tl="$(bash -c 'eval "$(sed -n "/^_time_left() {/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=17; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
+tl="$(bash -c 'eval "$(sed -n "/^_time_left()/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=17; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
 [[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
 git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
 r7_ask "R40 an exclude from one add does not hide a later add" "git add -A -- . ':!app.js' && git commit -m a && git add app.js && git commit -m b" "git add -A -- . ':(exclude)app.js'; git add app.js; git commit -m b"

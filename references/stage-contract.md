@@ -27,7 +27,7 @@ genuine blocker. Worklog artifact filenames renamed with the stage: `03-clarify-
 | audit (AUDIT) | G9 strict | C1–C8 quotes, verdicts, reasoning (isolated subagent preferred), human sign-off (`AUDIT CONFIRM:`) | any missing/UNCLEAR/INCOHERENT pair | owning stage |
 | status | workspace/ticket selector | read-only state, uncertainty, one next action | ambiguous selector/path | user clarification |
 | clean | exact ticket + G9/Trivial or explicit force | archive receipt or confirmed purge receipt (+ pilot-metrics nudge if `Pilot: yes`) | broad target; unconfirmed purge | start/status |
-| start | ticket + resolvable workspace | single deep-analysis pass (with Bug probe), collapsed P1 confirm, closed verify loop (`build → isolated review → fix? → test → check`), P1 pre-drafted ship+audit for one final sign-off | epic-shaped or >4 claims/>2 Types (routes to decompose); G0 fail (routes to learning/coaching); unresolved P0/P1/clarify; P0 ship/audit manual | owning stage at the stop point, or ship/audit |
+| start | ticket + resolvable workspace | single deep-analysis pass (with Bug probe), collapsed P1 confirm, closed verify loop (`build → isolated review → fix? → test → check`), P1 pre-drafted ship+audit for one final sign-off | epic-shaped or >4 claims/>2 Types (routes to decompose); G0 fail (missing knowledge: consented fast learning bootstrap, else stop; stale/contradicted: coaching); unresolved P0/P1/clarify; P0 ship/audit manual | owning stage at the stop point, or ship/audit |
 
 ## Ticket-type strategy dispatch
 

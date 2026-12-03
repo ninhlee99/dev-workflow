@@ -5,9 +5,7 @@ description: >-
   :review). Read-only + test execution; hunts 500/nil, missing, injection, case,
   weak assertions, and 5-pillar invariant drift, exchanging directly with
   Builder via send_message.
-subagent: true
-mainAgent: false
-tools: [read_file, run_command, send_message]
+tools: Read, Bash, SendMessage
 ---
 
 # dev-workflow:reviewer (Independent Peer Reviewer)

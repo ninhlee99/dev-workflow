@@ -16,7 +16,7 @@ Risk tiers: see `references/risk.md` (P0 hard / P1 hard / P2 fast).
 ## Gates and dispatch
 | Gate | PASS means | FAIL command |
 |---|---|---|
-| G0 | domain knowledge matches ticket scope | empty → `:learning`; wrong/changed → `:coaching` (directly, or by answering a coaching ticket `:learning` opened — see `references/learning.md`/`coaching.md`). `:start` does not run either for you — see "Stage order" below. |
+| G0 | domain knowledge matches ticket scope | empty → `:learning`; wrong/changed → `:coaching` (directly, or by answering a coaching ticket `:learning` opened — see `references/learning.md`/`coaching.md`). `:start` runs neither, except a consented bootstrap on missing knowledge — see "Stage order" below. |
 | G1 | AC + Risk set; **P0 also `02b-security.md`**; **Touches UI also QA handoff oracle table** | `:spec` |
 | G2 | each non-MATCH has decision, owner, date (P2 soft unless `--strict`) | `:clarify` |
 | G3 | human `CONFIRM G3:` on INDEX **and** `03b-human-confirm.md` (no AI names; P0 + PM); P2 soft unless `--strict` | `:confirm` |
@@ -55,17 +55,18 @@ structural PASS is necessary but not sufficient for ship to be final. See `refer
 
 ## Stage order
 
-`:learning`/`:coaching` are independent of the delivery pipeline below and are never dispatched
-by `:start` — the user runs them directly. `:learning`'s unclear findings become async coaching
+`:learning`/`:coaching` are independent of the delivery pipeline below; `:start` dispatches
+neither (one exception, below) — the user runs them directly. `:learning`'s unclear findings become async coaching
 tickets in `domain-knowledge/coaching-tickets/`, answered one at a time via
 `:coaching <ticket-id> <answer>` whenever the user gets to them — this loop runs on its own
 schedule, entirely outside `:start`.
 
 `:start` runs one analysis pass (including read-only repro probes for `Bug` when needed), then
-dispatches continuously through the delivery pipeline **only** — never past it. If G0 fails
-(domain-knowledge missing or contradicted), `:start` stops and tells the user to run
-`:learning`/`:coaching` themselves, then call `:start` again — it does not invoke either on their
-behalf. Delivery then follows `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` →
+dispatches continuously through the delivery pipeline **only** — never past it. If G0 fails because
+domain knowledge is **missing** (fresh repo), `:start` asks once to run a fast `:learning` bootstrap
+and continues only on a yes. If knowledge is stale or contradicted, it stops and tells the user to
+run `:coaching`, then `:start` again; it never runs `:coaching` for them.
+Delivery then follows `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` →
 (isolated `:review` → `:fix` loop, max 2 auto-passes) → `:test` → `/dev-workflow:check` →
 `:ship` / `:audit` (P1: pre-drafted via isolated `:audit` subagent for one combined final sign-off;
 P0: always separate manual stops) → `:status` → (`:clean` when ticket done), stopping early only
