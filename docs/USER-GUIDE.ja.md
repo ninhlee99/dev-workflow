@@ -106,14 +106,13 @@ export DEV_WORKFLOW_PLUGIN=/path/to/dev-workflow
 
 ### 3.0 epic的なリクエスト
 
-リクエストがepic的な形をしている場合は `:decompose` が先に走り、その後1チケットフローをchildごとに
-順番に引き渡す — これは単一チケットに使うのと同じフローをループするものだ
-（そのダイアグラムは [README.md](../README.md) にある）:
+リクエストがepic的な形の場合は `/dev-workflow` が自動で検出し、1チケットフローをchildごとに順番に
+実行します。これは単一チケットと同じフローのループです（図は [README.md](../README.md)）:
 
 ```mermaid
 flowchart TD
     req["epic的なリクエスト"]
-    decompose["<b>decompose</b><br/>epic全体を対象に1回だけ分析"]
+    decompose["<b>epic mode</b><br/>epic全体を対象に1回だけ分析"]
     map["<b>epic-map.md</b><br/>childリスト + Type/Riskの見積もり +<br/>依存関係 + duplicate-scan"]
     confirm["<b>1回のconfirm</b><br/>分割全体をカバー"]
     pick["epic-map.mdからブロックされていない次のchildを選ぶ<br/><i>`blocked by` がまだ開いていればスキップ</i>"]
@@ -134,14 +133,12 @@ flowchart TD
     class pick,childflow,update loop
 ```
 
-`:decompose` はプロジェクトレベルで `epic-map.md` を書き込み（どのチケットのworklog内にも置かない）、
-ブロックされていない**最初の**childだけを引き渡す — 複数childの `:spec`/`:start` を自分でまとめて
-発行することはない。各childは自分自身の完全な単一チケットフロー（独自のRisk tier、独自の
+`/dev-workflow` はプロジェクトレベルで `epic-map.md` を書き込みます（どのチケットのworklog内でもありません）。分割の確認が一度済むと、ブロックされていない次のchildへ自動で進みます（Wave 1の並列実行、またはmap作成後の停止も選べます）。各childは自分自身の完全な単一チケットフロー（独自のRisk tier、独自の
 `CONFIRM G3`、独自のG0–G9 + AUDIT）を持つ — epicの1回のconfirmは分割自体とepicレベルの質問だけを
-承認するものであり、どのchildの独自ゲートも代替しない。decompose中に発見されたP0のchildは、他の方法
+承認するものであり、どのchildの独自ゲートも代替しない。分割中に発見されたP0のchildは、他の方法
 で見つかったP0チケットとまったく同じ厳格さでゲートされる。`epic-map.md` は多階層epic（child自体が
 さらに分岐するケース）に対しては検証されていない — 依存グラフはフラットなchildリストに対してのみ
-信頼できるものとして扱い、childがさらにdecomposeを必要としそうな場合はその旨を明示すること。
+信頼できるものとして扱い、childがさらに分割を必要としそうな場合はその旨を明示すること。
 
 ### 3.1 プロジェクトで初めて使うとき
 
@@ -173,7 +170,7 @@ AIは初回コマンドで`Chat locale`を自動検出し（`locale: <code>`で�
 `:start`は通常のP2の提案して待つに戻る。**このno-ask自動実行は`:start`専用**だ —
 `/dev-workflow:build TICKET-123`を直接呼ぶと、Trivial形のチケットでも自己分析はするが、
 事前報告をスキップしない。no-ask動作は`:start`のステップ1のオファーに宿っているからだ。
-`references/risk.md`の"Trivial"を参照 — `≤15行`という閾値はepic-signalのclaim-countバックストップと
+`references/risk.md`の"Trivial"を参照 — `≤15行`という閾値はepicのclaim-countバックストップと
 同様に扱われる、未検証の初期的な推測値である。
 
 ### 3.3 Spec（G1）
@@ -367,7 +364,6 @@ CLI:
 
 | コマンド | いつ使うか | あなたが提供する必要があるもの |
 |---------|-------------|------------------|
-| `:decompose` | Epic規模の依頼（複数repo、Type混在、>4 claims） | Epicの説明またはpath |
 | `:learning` | 新しいプロジェクト / 空のknowledge | Briefまたはpath |
 | `:coaching` | AIが間違っている / specが変わった | Topic + correction |
 | `:start` | チケットを開始 | Ticket IDは任意（省略時は導出）; + URL |

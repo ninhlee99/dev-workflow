@@ -14,8 +14,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `check-workspace.sh` W8 warns on closed coaching tickets with no searched-files list.
 - One closing block for standalone stages; under `:start` only the stop point prints it.
 
+### Removed
+
+- `/dev-workflow:decompose` → use `/dev-workflow`: epics are detected automatically and run from
+  `references/epic.md`. `references/epic-signal.md` folded into the `risk.md` routing table.
+
 ### Changed
 
+- Routing is one table in `risk.md`; a non-P0 Refactor now goes straight to `:build` without an offer.
 - Shorter skill/agent descriptions and SessionStart message; responsibility matrix moved to
   `references/responsibility.md`; the locale rule lives once in `skill-quality.md`.
 

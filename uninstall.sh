@@ -2,7 +2,7 @@
 # Uninstall dev-workflow from one coding agent, or all supported agents.
 set -euo pipefail
 
-STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
+STAGES=(start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
 TARGET_HOST="claude"
 TARGET_EXPLICIT=0
 PROJECT_CLAUDE_CMDS="${DEV_WORKFLOW_PROJECT_CLAUDE_COMMANDS:-}"
@@ -123,6 +123,7 @@ remove_stage_entries() {
   done
   remove_owned_path "$dest_root/dev-workflow" "$label"
   remove_owned_path "$dest_root/dev-workflow-qa" "$label"
+  remove_owned_path "$dest_root/dev-workflow-decompose" "$label"
 }
 
 codex_marketplace_seed() {

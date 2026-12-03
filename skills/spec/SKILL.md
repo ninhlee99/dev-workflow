@@ -29,8 +29,8 @@ that only lives in `01-intent.md` will get missed. Each type has its own investi
 that file; use the matching one, not the bug procedure by default. A ticket mixing types → split
 into separate claims per type rather than forcing one strategy over both.
 
-**Type: Refactor short-circuits this stage's content, not its artifacts** (not for P0: money, authz,
-PII, legacy data or irreversible migration runs every stage, `references/risk.md`; set Risk first). Per
+**Type: Refactor short-circuits this stage's content, not its artifacts** (not for P0; set Risk first
+and follow the `references/risk.md` routing table). Per
 `references/ba-integrity.md`'s "Refactor" section, state the no-behavior-change claim and confirm
 test coverage in `01-intent.md`. Still write `02-spec.md` (G1 checks for it) with `Type: Refactor`
 selected, Risk set per `references/risk.md`, and the no-behavior-change claim + coverage

@@ -4,23 +4,21 @@ Set **Risk** on worklog `INDEX.md` and `02-spec.md` before `:plan`.
 
 ## Single source for "skip ceremony"
 
-Three different callers used to each carry their own skip logic (P2 soft-gate here, Refactor
-routing in `ba-integrity.md`, a separate "genuinely tiny" fast-path in `start/SKILL.md`). There are
-only two independent reasons ceremony can shrink — **Risk tier** (this file) and **ticket Type**
-(`ba-integrity.md`'s Refactor section) — so this file is the one place that names both and how they
-compose. Every other reference (`start/SKILL.md`, `skills/clarify/SKILL.md`, `skills/confirm/SKILL.md`)
-must point here, not restate its own criteria.
+Routing lives only here. Take the **first** matching row; callers point here and restate nothing.
 
-| Reason | Trigger | What shrinks |
+| # | Match | Route |
 |---|---|---|
-| Risk=P2 | see "How to choose" below | G2/G3/G4/G5/G7 soft (warn, not fail) |
-| Type=Refactor | every claim provably behavior-preserving (`ba-integrity.md` "Refactor") | skip spec/clarify entirely, route straight to `:build` (not for P0: every gate still applies) |
+| 0 | Epic: ≥2 of {>1 service/repo, mixed `Type`, independently shippable parts, requester says "epic"/"nhiều phần"}, or >4 independent claims, or >2 Types. One file + one Type + one deliverable is never an epic | `references/epic.md`; each child then re-enters this table |
+| 1 | Risk=P0 | every stage, stop by stop; overrides all rows below |
+| 2 | P2 and "Trivial" below | write the INDEX line, `:build`, report afterwards |
+| 3 | Type=Refactor, every claim provably behavior-preserving (`ba-integrity.md`) | straight to `:build`, no offer (not for P0) |
+| 4 | other P2 | offer the `:build` shortcut once and wait |
+| 5 | P1 | one collapsed stop, then continuous dispatch |
 
-They stack independently — a P2 ticket that is also a Refactor gets both. `:start`'s step-1
-fast-path offer (`skills/start/SKILL.md`) is not a third criterion: it is the same P2/Refactor
-determination made early, before the pipeline starts, so the user is asked once instead of
-discovering the soft-gate stage by stage. If a ticket doesn't qualify for either row above, `:start`
-runs the full stop-by-stop flow — it never invents its own "looks small" judgment call.
+Ceremony shrinks for only two reasons, and they stack: **Risk=P2** makes G2/G3/G4/G5/G7 soft (warn,
+not fail); **Type=Refactor** skips spec/clarify. Anything else runs the full flow — never invent a
+"looks small" judgment call. Rows 2 and 4 are never offered for money/authz/PII/legacy or
+user-visible/API changes.
 
 ## Trivial (a filter on P2, not a third tier)
 
@@ -39,7 +37,7 @@ A ticket is **Trivial** when **all** of the following hold:
   it does not need Trivial).
 
 **The `≤ 15 lines` threshold is an unvalidated starting guess, not a measured number** — same status
-as epic-signal.md's 4-claims/2-types backstop. Log Trivial-lane outcomes in
+as the epic row's 4-claims/2-types backstop. Log Trivial-lane outcomes in
 `templates/pilot-metrics.md` and adjust the number from that evidence, not from a new guess.
 
 **On match:** skip the "offer fast-path, wait for reply" step entirely. Run `:build <Ticket>`

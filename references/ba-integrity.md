@@ -105,7 +105,7 @@ one falsifiable question about located code); keep reading "to be safe" once fil
 
 1. **State the no-behavior-change claim** in one sentence; can't → reclassify what doesn't fit.
 2. **Confirm tests cover the touched code**; if not, add characterization tests first.
-3. **Skip spec/clarify** — straight to `:build` (`references/stage-contract.md`); not for P0.
+3. **Skip spec/clarify** — straight to `:build` (`references/risk.md` routing table); not for P0.
 4. **Run the duplicate-scan anyway** — missing a sibling copy reintroduces drift.
 5. A needed observable change → stop, reclassify that claim, route it through its real type.
 

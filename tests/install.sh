@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+eval "$(grep -m1 '^STAGES=' "$ROOT/install.sh")"
+stage_count=${#STAGES[@]}
 PASS=0
 FAIL=0
 
@@ -67,16 +69,18 @@ else
   bad "plugin ships no commands/ dir (no dev-workflow:dev-workflow:* duplicates)"
 fi
 
-if [[ "$(grep -rl '^disable-model-invocation: false$' "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" -eq 19 ]]; then
+if [[ "$(grep -rl '^disable-model-invocation: false$' "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" -eq "$stage_count" ]]; then
   ok "all source skills permit model invocation"
 else
   bad "all source skills permit model invocation"
 fi
 
 new_home
+mkdir -p "$TEST_HOME/.cursor/skills" && ln -s "$ROOT/skills/decompose" "$TEST_HOME/.cursor/skills/dev-workflow-decompose"
 if run_install --host cursor &&
+   [[ ! -L "$TEST_HOME/.cursor/skills/dev-workflow-decompose" ]] &&
    [[ -L "$TEST_HOME/.cursor/skills/dev-workflow-audit" ]] &&
-   [[ "$(find "$TEST_HOME/.cursor/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 19 ]] &&
+   [[ "$(find "$TEST_HOME/.cursor/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq "$stage_count" ]] &&
    [[ -f "$TEST_HOME/.cursor/commands/dev-workflow:audit.md" ]] &&
    grep -q "skills/audit/SKILL.md" "$TEST_HOME/.cursor/commands/dev-workflow:audit.md" &&
    [[ ! -e "$TEST_HOME/.claude" ]] &&
@@ -98,7 +102,7 @@ fi
 new_home
 if run_install --host codex &&
    [[ -L "$TEST_HOME/.codex/skills/dev-workflow-audit" ]] &&
-   [[ "$(find "$TEST_HOME/.codex/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq 19 ]] &&
+   [[ "$(find "$TEST_HOME/.codex/skills" -maxdepth 1 -type l -name 'dev-workflow-*' | wc -l | tr -d ' ')" -eq "$stage_count" ]] &&
    [[ -L "$TEST_HOME/.codex/plugins/dev-workflow" ]] &&
    [[ -L "$TEST_HOME/.agents/plugins/plugins/dev-workflow" ]] &&
    grep -q '"path": "./plugins/dev-workflow"' "$TEST_HOME/.agents/plugins/marketplace.json" &&

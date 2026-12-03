@@ -1,29 +1,21 @@
----
-name: decompose
-description: >-
-  Split an epic into child tickets with risks, dependencies and one confirm, before any child starts.
-argument-hint: "<epic description or path> — analyze scope, propose child tickets + dependencies + risks, wait for one confirm before any child worklog opens"
-arguments: [epic_description]
-disable-model-invocation: false
----
+# Epic mode
 
-# /dev-workflow:decompose
+Read only when `risk.md` routing row 0 matches (`skills/start/SKILL.md`). This file owns the epic
+split, the dependency map and the one split confirm; it never runs a child's `:spec`/`:clarify`
+itself before that confirm. Enter it without asking whether to split — say so in one line.
 
-Apply `references/skill-quality.md`. This stage owns **splitting decisions and
-the up-front risk/question map**; it does not own any child ticket's spec,
-clarify, or code.
+No child worklog opens before the split confirm. A split is flat: if a child looks like it needs
+splitting again, say so (multi-level epics are unvalidated).
 
-## When to run this
+## The signal numbers
 
-- User calls `/dev-workflow:decompose <description>` directly on a request too
-  big for one worklog (touches multiple modules/services, mixes ticket Types,
-  or would need its own epic-tracking to stay isolated per `task-isolation.md`).
-- `:start`/`:spec` detect the same shape and offer this stage instead of
-  silently opening one oversized worklog — offer, never auto-run.
-
-**Signal it's an epic, not one ticket:** read `references/epic-signal.md` —
-the qualitative signal and the same-repo numeric backstop are defined there
-once, shared with `skills/start/SKILL.md`; do not restate either here.
+**These two numbers (4, 2) are an unvalidated starting guess, not a measured
+threshold.** No pilot run has logged real claim-count/Type-count data against
+split-vs-no-split outcomes yet (`templates/pilot-metrics.md` is still
+empty in every workspace checked). If a pilot log accumulates enough rows to
+show these numbers firing too early (splitting tickets that shipped fine as
+one) or too late (a ticket that should have been split wasn't), adjust the
+numbers here from that evidence — not from a new guess.
 
 ## Steps
 
@@ -116,11 +108,23 @@ once, shared with `skills/start/SKILL.md`; do not restate either here.
    this step narrows that review to confirming/rejecting scan-found edges
    instead of finding them from a blank page.
 
-8. **Dispatch plan (sequential or parallel Wave fan-out):**
-   - If the epic is small/tightly coupled or user prefers manual stepping, hand back the first unblocked child command (`/dev-workflow:start <child-1>`).
-   - If `>= 2` independent `parallel-safe` children/mini-tasks exist in Wave 1 and user confirms the split + fan-out (`references/parallel-dispatch.md`), Coordinator compiles project-level `shared-context` once, spawns wave workers with host model tiering (`bin/mini-task.sh route` / `references/model-routing.md`, isolated worktrees when touching overlapping dirs), requires every child to complete full Valid/Invalid/Edge/Security TDD + checklist + **independent Peer Review (`--stage mini-review`)** (`bin/mini-task.sh verify`), and merges Shared Blackboard discoveries before starting Wave 2.
+   **If the scan adds any draft edge, stop and get it confirmed or rejected before any child starts.**
 
-## What this stage does not do
+8. **Run the children — automatic after the one confirm.** The split stop (step 5) also offers:
+   **continue in order** (default), **fan out Wave 1**, or **stop after `epic-map.md`** (split only).
+   - Continue: run the first unblocked child through the single-ticket flow in `skills/start/SKILL.md`.
+     When its final stop is cleared, update `epic-map.md`, take the next unblocked child and go on.
+     No unblocked child left while some are incomplete → report the block; never call the epic done.
+   - Fan out (`>= 2` independent `parallel-safe` children in Wave 1, `references/parallel-dispatch.md`):
+     compile project-level `shared-context` once, spawn wave workers with host model tiering
+     (`bin/mini-task.sh route`, isolated worktrees when touching overlapping dirs), require every child
+     to complete full Valid/Invalid/Edge/Security TDD + checklist + **independent Peer Review
+     (`--stage mini-review`)** (`bin/mini-task.sh verify`), and merge Shared Blackboard discoveries
+     before Wave 2.
+   - Each child keeps its own gates, `CONFIRM G3:` (never batched across children), AUDIT and P0
+     dual confirm.
+
+## What epic mode does not do
 
 - Does not edit product code directly, lower any child's Risk lane (`references/risk.md`), or let parallel subagents share unisolated edits or skip per-child RED→GREEN evidence + checklist.
 - Does not replace `:audit`. Individually audited children still require cross-child composition verification when interfaces span services.

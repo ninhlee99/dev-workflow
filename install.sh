@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STAGES=(decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
+STAGES=(start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback)
 VENDORED_SKILLS=(grilling tdd)
 TARGET_HOST="claude"
 TARGET_EXPLICIT=0
@@ -138,6 +138,7 @@ install_stage_links() {
     echo "  [$label] dev-workflow-$s -> $src"
   done
   remove_entry "$dest_root/dev-workflow-qa" || true
+  remove_entry "$dest_root/dev-workflow-decompose" || true
 }
 
 # Slash commands are generated from skills/ — the plugin ships no commands/ dir.

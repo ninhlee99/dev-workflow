@@ -1,7 +1,8 @@
 ---
 name: start
 description: >-
-  Default entry point (/dev-workflow): analyze once, ask once, run to the first real stop.
+  Default entry point (/dev-workflow) for a ticket or an epic: analyze once, split if needed, ask once,
+  run to the first real stop.
 argument-hint: "[Ticket ID] [ticket URL] [spec path or paste] — analyze once, ask once, then run to the first real stop; Ticket ID optional, derived if omitted"
 arguments: [ticket_id, url_or_path, extra]
 disable-model-invocation: false
@@ -17,7 +18,7 @@ drop; each stage owns its real PASS/FAIL. **Load references per step** ("Reads:"
 ## Step 0 — preflight and routing
 
 Reads: `references/project-root.md`, `references/locale.md`, `references/task-isolation.md`,
-`references/epic-signal.md`.
+`references/risk.md` (routing table).
 
 - Apply `locale.md`: auto-detect from message/env, store `Chat locale` in
   `domain-knowledge/INDEX.md`, prepend a one-line switch hint on first workspace use (block a turn
@@ -28,8 +29,9 @@ Reads: `references/project-root.md`, `references/locale.md`, `references/task-is
   run `bin/check-workspace.sh` once (FAIL → fix layout before gates).
 - The worklog is **only** `worklogs/<Ticket_ID>/` — never mix tickets. Create it with
   `bin/worklog-init.sh <Ticket_ID> [--project <slug>] [--type ...] [--risk ...]`, not by hand.
-- **Epic check:** apply `epic-signal.md` during step 1's investigation, before the question list
-  balloons (that file alone owns the signal and backstop). Otherwise it is one ticket, any size.
+- **Epic check** (`risk.md` row 0): apply during step 1, before the question list balloons. On match
+  read `references/epic.md` and follow it (no separate command, no "should I split?" question).
+  Otherwise it is one ticket, any size.
 - **Never silently mutate `domain-knowledge/`.** G0 FAIL because it is missing on a fresh repo → ask
   once (in `Chat locale`) to run a fast 60s `:learning` bootstrap (`PROJECT.md` + `Verified
   commands` + skeleton), then continue into step 1 (on no → stop, point to `:learning`). Exists but stale/contradicted → stop and tell the
@@ -42,11 +44,9 @@ repeated question rounds mid-build — do not shortcut it to reach code.
 
 1. Classify `Type:` and run **that type's strategy** (`ba-integrity.md`). For Bug, turn an
    `INFERRED` root cause into `OBSERVED` with a read-only probe or minimal repro before asking.
-   **Refactor routes differently regardless of size, but not for P0** (check `risk.md` "How to
-   choose" before taking this route; P0 runs every stage): if every claim is provably
-   behavior-preserving, say so once and go straight to `:build <Ticket>`, writing a minimal
-   `Type: Refactor` header in `02-spec.md` + `INDEX.md` so G1 stays valid. Any claim that isn't →
-   normal steps.
+   **Routing** (`risk.md` table; not for P0 shortcuts): a Refactor goes to `:build <Ticket>` only after
+   its Risk is confirmed non-P0; say so once and write a minimal `Type: Refactor` header in
+   `02-spec.md` + `INDEX.md` so G1 stays valid. Any claim that isn't behavior-preserving → normal steps.
 2. Run the duplicate-scan (`ba-integrity.md` "Duplicate-scan") for every Type/Risk.
 3. Set Risk (`risk.md`). Money/authz/PII/legacy → P0, and **P0 always gets the full stop-by-stop
    flow**, never the collapsed one.
@@ -57,13 +57,13 @@ repeated question rounds mid-build — do not shortcut it to reach code.
    and mechanical task breakdowns proceed — record the inference and evidence so the user can
    correct it later.
 
-**Fast-path** (`risk.md` "Single source for 'skip ceremony'", applied early). Risk=P2 or
-Type=Refactor → check `risk.md` "Trivial" first:
+**Fast-path** — apply the `risk.md` "Single source" routing table now; first matching row wins:
 
 - **Trivial matches** → don't ask. Write the canonical INDEX line (`Trivial: <description>, duplicate-scan clean, Risk=P2`) first, then run `:build <Ticket>` and report (exact text in `risk.md`).
-- **Otherwise** offer the shortcut once in `Chat locale` and wait, e.g. (translated to `Chat locale`): `"Small, non-behavioral change (Risk=P2 candidate) — run :build <Ticket> directly (self-analyzed, skipping spec/clarify)? Say 'full pipeline' if you want every gate."`
+- **Non-P0 Refactor** → `:build <Ticket>`, no offer.
+- **Other P2** → offer once in `Chat locale` and wait, e.g. (translated): `"Small, non-behavioral change (Risk=P2 candidate) — run :build <Ticket> directly (self-analyzed, skipping spec/clarify)? Say 'full pipeline' if you want every gate."`
 
-Never offer either for money/authz/PII/legacy or user-visible/API changes — run the full flow.
+Never take the Trivial or offer route for money/authz/PII/legacy or user-visible/API changes.
 
 ## Step 2 — the one stop (skipped only by the fast-path)
 

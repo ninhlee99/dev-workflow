@@ -219,7 +219,7 @@ CMD_TMP="$(mktemp -d)"
   PLUGIN_DIR="$ROOT"
   install_stage_commands "$CMD_TMP" test >/dev/null
 )
-if [[ "$(find "$CMD_TMP" -name 'dev-workflow:*.md' | wc -l | tr -d ' ')" -eq 19 ]] &&
+if [[ "$(find "$CMD_TMP" -name 'dev-workflow:*.md' | wc -l | tr -d ' ')" -eq "$(ls "$ROOT"/skills/*/SKILL.md | wc -l | tr -d ' ')" ]] &&
    grep -q "$ROOT/skills/start/SKILL.md" "$CMD_TMP/dev-workflow.md" &&
    grep -q "$ROOT/skills/status/SKILL.md" "$CMD_TMP/dev-workflow:status.md" &&
    grep -q '^argument-hint:' "$CMD_TMP/dev-workflow:review.md" &&
@@ -1912,5 +1912,19 @@ rm -rf "$FS"
 desc_bytes="$(for f in "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md; do awk '/^---$/{n++; next} n==1{ if (/^[a-zA-Z-]+:/) p=/^description:/; if(p) print }' "$f"; done | wc -c | tr -d ' ')"
 [[ "$desc_bytes" -le 2600 ]] && ok "always-loaded descriptions stay within 2600 bytes" || bad "always-loaded descriptions are $desc_bytes bytes (ceiling 2600)"
 
-printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
+# --- start + decompose merged: nothing lost, nothing dangling ---
+stage_list() { bash -c 'eval "$(grep -m1 "^STAGES=" "$1")"; printf "%s\n" "${STAGES[@]}" | sort' _ "$1"; }
+skill_dirs="$(for d in "$ROOT"/skills/*/SKILL.md; do basename "$(dirname "$d")"; done | sort)"
+[[ "$(stage_list "$ROOT/install.sh")" == "$skill_dirs" && "$(stage_list "$ROOT/uninstall.sh")" == "$skill_dirs" ]] && ok "STAGES match the skill directories" || bad "STAGES match the skill directories"
+epic_missing=""
+for lit in 'ownership matrix' 'contract-freeze' 'dag-check' 'Status: DRAFT' 'estimate, confirmed at' 'does not substitute for any child' 'dual CONFIRM' 'No child worklog opens before' 'draft edge, stop'; do
+  tr '\n' ' ' <"$ROOT/references/epic.md" | tr -s ' ' | grep -qF -- "$lit" || epic_missing+=" [$lit]"
+done
+[[ -z "$epic_missing" ]] && ok "epic.md keeps the split rules" || bad "epic.md lost:$epic_missing"
+grep -q 'references/epic.md' "$ROOT/skills/start/SKILL.md" && grep -qi 'epic' <<<"$(sed -n 1,8p "$ROOT/skills/start/SKILL.md")" && ok "start routes epics" || bad "start routes epics"
+dangling=""
+for r in $(grep -ohE 'references/[a-z0-9-]+\.md' "$ROOT"/skills/*/SKILL.md "$ROOT"/references/*.md "$ROOT"/rules/*.md "$ROOT"/agents/*.md | sort -u); do [[ -f "$ROOT/$r" ]] || dangling+=" $r"; done
+[[ -z "$dangling" ]] && ok "every referenced references/*.md exists" || bad "missing references:$dangling"
+
+printf 'RESULT: %s passed, %s failed\n\' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

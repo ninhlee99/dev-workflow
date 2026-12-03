@@ -11,7 +11,6 @@ genuine blocker. Worklog artifact filenames renamed with the stage: `03-clarify-
 
 | Stage | Requires | Owns/produces | Blocks on | Next |
 |---|---|---|---|---|
-| decompose | epic-shaped request (spans >1 service/repo, mixes ticket Type, or independently shippable parts) | `epic-map.md` (project-level): child tickets + Type/Risk estimate + shared contract freeze + dependencies (`parallel-safe` tags) + epic-level Q&A, one confirm; cross-checked with duplicate-scan | any epic-level question unanswered | first unblocked child's spec/start |
 | learning | locale (auto-detected) + project brief/path | domain knowledge with provenance + `Verified commands` cheat sheet in `PROJECT.md`; opens coaching ticket per unclear function purpose | unknown structural/nav facts | coaching (async, per ticket) or spec |
 | coaching | existing knowledge + (explicit user correction, post-fix domain trap, or coaching ticket answer) | before/after delta, impacted consumers (specs/tests/config/copy/persisted data/jobs/flags), changelog; self-closes non-conflicting Path A | unconfirmed delta/impact | spec or clarify |
 | spec (G1) | G0 + ticket input | Type, Risk, AC/NEG/PERM/EDGE, non-functional/concurrency check, UI or API contract oracle | missing type/risk/source; ambiguous requirement | clarify (self-chained) |
@@ -27,7 +26,7 @@ genuine blocker. Worklog artifact filenames renamed with the stage: `03-clarify-
 | audit (AUDIT) | G9 strict | C1–C8 quotes, verdicts, reasoning (isolated subagent preferred), human sign-off (`AUDIT CONFIRM:`) | any missing/UNCLEAR/INCOHERENT pair | owning stage |
 | status | workspace/ticket selector | read-only state, uncertainty, one next action | ambiguous selector/path | user clarification |
 | clean | exact ticket + G9/Trivial or explicit force | archive receipt or confirmed purge receipt (+ pilot-metrics nudge if `Pilot: yes`) | broad target; unconfirmed purge | start/status |
-| start | ticket + resolvable workspace | single deep-analysis pass (with Bug probe), collapsed P1 confirm, closed verify loop (`build → isolated review → fix? → test → check`), P1 pre-drafted ship+audit for one final sign-off | epic-shaped or >4 claims/>2 Types (routes to decompose); G0 fail (missing knowledge: consented fast learning bootstrap, else stop; stale/contradicted: coaching); unresolved P0/P1/clarify; P0 ship/audit manual | owning stage at the stop point, or ship/audit |
+| start | ticket + resolvable workspace | single deep-analysis pass (with Bug probe), collapsed P1 confirm, closed verify loop (`build → isolated review → fix? → test → check`), P1 pre-drafted ship+audit for one final sign-off | epic match → `epic-map.md` + one split confirm, no child worklog before it (`references/epic.md`); G0 fail (missing knowledge: consented fast learning bootstrap, else stop; stale/contradicted: coaching); unresolved P0/P1/clarify; P0 ship/audit manual | owning stage at the stop point, or ship/audit |
 
 ## Ticket-type strategy dispatch
 
@@ -45,13 +44,12 @@ moves to its real type.
 
 ## Entry-point stages (outside the gate sequence)
 
-`decompose` and `start` do not own a gate themselves (no `G0`…`G9`/`AUDIT`
-row belongs to either) — they own **sequencing and stop-point count**, not
-verdicts. Every gate they pass through still runs the owning stage's real
-requirements from the table above; `check-gates.sh` does not know either
-stage exists and does not need to. `decompose` runs before any child's
-`spec`/`start`. `start` is the default way to walk `spec`→`check` (and hand
-off to `ship`/`audit`) with as few user-visible stops as the ticket's Risk
+`start` does not own a gate itself (no `G0`…`G9`/`AUDIT` row belongs to it) — it owns
+**sequencing and stop-point count**, not verdicts, for one ticket or an epic's children
+(`references/epic.md`). Every gate it passes through still runs the owning stage's real requirements
+from the table above; `check-gates.sh` does not know it exists and does not need to. `start` is the
+default way to walk `spec`→`check` (and hand off to `ship`/`audit`) with as few user-visible stops as
+the ticket's Risk
 allows — never a shortcut around what a stage requires. Calling a named
 `/dev-workflow:<stage>` command directly instead of `start` remains valid for
 manual, step-by-step control of one specific step. `references/risk.md`'s

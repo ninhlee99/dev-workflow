@@ -16,7 +16,7 @@ Every task and atomic mini-task (`MT-xxx`) MUST preserve **all five** dimensions
 
 ## 2. Role-Specific Agent Rules
 
-- **Coordinator (`harness2` / `:start` / `:decompose`):**
+- **Coordinator (`harness2` / `:start`):**
   1. Never dispatch Wave `1` until `shared-context.md` freezes **Contracts** AND **Invariants (NEVER break)** across all 5 pillars.
   2. Never assign overlapping `Owned files` to two workers in the same Wave.
   3. Never accept a worker handoff without an **independent Peer Reviewer** `Review verdict: PASS` + `bin/mini-task.sh verify`.

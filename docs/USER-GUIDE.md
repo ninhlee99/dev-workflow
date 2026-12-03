@@ -104,14 +104,14 @@ export DEV_WORKFLOW_PLUGIN=/path/to/dev-workflow
 
 ### 3.0 Epic-shaped requests
 
-`:decompose` runs first when a request is epic-shaped, then hands off the single-ticket flow one
+`/dev-workflow` detects an epic-shaped request itself, then runs the single-ticket flow one
 child at a time — it loops the same flow used for any single ticket ([README.md](../README.md) has
 that diagram):
 
 ```mermaid
 flowchart TD
     req["epic-shaped request"]
-    decompose["<b>decompose</b><br/>one analysis pass across the whole epic"]
+    decompose["<b>epic mode</b><br/>one analysis pass across the whole epic"]
     map["<b>epic-map.md</b><br/>child list + Type/Risk estimate +<br/>dependencies + duplicate-scan"]
     confirm["<b>one confirm</b><br/>covers the whole split"]
     pick["pick next unblocked child from epic-map.md<br/><i>skip if `blocked by` still open</i>"]
@@ -132,15 +132,13 @@ flowchart TD
     class pick,childflow,update loop
 ```
 
-`:decompose` writes `epic-map.md` at the project level (not inside any one ticket's worklog) and
-hands off only the **first** unblocked child — it never dispatches multiple children's
-`:spec`/`:start` itself. Each child gets its own full single-ticket flow (own Risk tier, own
+`/dev-workflow` writes `epic-map.md` at the project level (not inside any one ticket's worklog). After the one split confirm it continues with the next unblocked child (or fans out Wave 1, or stops after the map, as you choose). Each child gets its own full single-ticket flow (own Risk tier, own
 `CONFIRM G3`, own G0–G9 + AUDIT) — the epic's one confirm authorizes the split and the epic-level
-questions; it does not substitute for any child's own gates. A P0 child found during decomposition is
+questions; it does not substitute for any child's own gates. A P0 child found during the split is
 exactly as hard-gated as a P0 ticket found any other way. `epic-map.md` has not been validated
 against a multi-level epic (children that themselves fan out) — treat the dependency graph as
 reliable for a flat child list only, and say so explicitly if a child looks like it needs
-decomposing again.
+splitting again.
 
 ### 3.1 First time on a project
 
@@ -174,7 +172,7 @@ to the normal P2 offer-and-wait. **This no-ask auto-run is `:start`-only** — c
 `/dev-workflow:build TICKET-123` directly still self-analyzes on a Trivial-shaped ticket, but it
 doesn't skip reporting first, since `:start`'s step-1 offer is what the no-ask behavior lives on.
 See `references/risk.md` "Trivial" — the `≤15 lines` threshold is an
-unvalidated starting guess, tracked the same way as the epic-signal claim-count backstop.
+unvalidated starting guess, tracked the same way as the epic claim-count backstop.
 
 ### 3.3 Spec (G1)
 
@@ -366,7 +364,6 @@ CLI:
 
 | Command | When to use | You must provide |
 |---------|-------------|------------------|
-| `:decompose` | Epic-shaped request (>1 repo, mixed Type, >4 claims) | Epic description or path |
 | `:learning` | New project / empty knowledge | Brief or path |
 | `:coaching` | AI wrong / spec changed | Topic + correction |
 | `:start` | Begin ticket | Ticket ID optional (derived if omitted); + URL |

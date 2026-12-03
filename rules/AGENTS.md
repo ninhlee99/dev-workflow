@@ -2,7 +2,7 @@
 
 1. **Auto-locale:** On first `/dev-workflow:*` command in a workspace, detect language from `DEV_WORKFLOW_LANG`, `LANG`, or user message, store in `domain-knowledge/INDEX.md` (`Chat locale`), and show a one-line switch hint instead of blocking a turn to ask. Keep gate keywords (`CONFIRM G3:`, `AUDIT CONFIRM:`, `EVOLVE CONFIRM:`, `PASS`/`FAIL`) in English.
 2. **Entry routing:**
-   - Epic (>1 repo, mixed `Type`, >4 claims, or multi-part deliverable) -> `/dev-workflow:decompose`.
+   - Epic (>1 repo, mixed `Type`, >4 claims, or multi-part deliverable) -> `/dev-workflow:start` (epic mode is automatic).
    - Single ticket -> `/dev-workflow:start` (default) or named `/dev-workflow:<stage>`.
    - Empty/stale domain knowledge -> `/dev-workflow:learning` or `/dev-workflow:coaching`.
 3. **Evidence truth:** Never invent `PASS`, `CONFIRM G3:`, `AUDIT CONFIRM:`, SHA, or test output. Run `bin/check-gates.sh` for structural truth; use `bin/check-workspace.sh` for layout health.

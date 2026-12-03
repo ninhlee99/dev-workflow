@@ -93,7 +93,7 @@ it wasn't built from confirmed scope. `:confirm` and `:audit` are the exception 
 sign-off requirement is never satisfied by self-analysis. See `references/stage-contract.md`'s
 **(preferred)** markers for exactly which `Requires` entries soften this way.
 
-## Entry points: `:start` and `:decompose`
+## Entry point: `:start`
 
 `:start` (and the bare `/dev-workflow` alias) is the default way to run a single ticket
 start-to-`:check` — same gates, same evidence bar as calling every `/dev-workflow:<stage>` command
@@ -103,11 +103,5 @@ which stay manual on purpose). The named `/dev-workflow:<stage>` commands remain
 step-by-step path for controlling one specific step — `:start` does not replace them, and either is
 a valid way to work a ticket. See `skills/start/SKILL.md`.
 
-`:decompose` runs *before* `:start` when a request is epic-shaped — spans more than one
-service/repo, mixes ticket Type, or has independently shippable parts. `:start` also offers it
-early, before its own single stop, when a ticket resolves to >4 claims or >2 Types without ever
-spanning a second repo — same offer, just triggered by claim count instead of repo count.
-`:decompose` never opens a child's worklog itself; it produces `epic-map.md` (project-level, not
-inside any one ticket's worklog), cross-checks the dependency graph with a duplicate-scan before
-hand-off, and hands off the first unblocked child to `:spec` or `:start`. See
-`skills/decompose/SKILL.md`.
+An epic-shaped request goes to the same command: `:start` matches `references/risk.md` row 0, follows
+`references/epic.md` (split, one confirm, `epic-map.md` at project level), then runs the children.

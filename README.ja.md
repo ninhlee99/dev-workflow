@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 - **軽微なP2修正（Trivial）** は直接 `build` へ進みます（条件は [USER-GUIDE.ja.md §3.2](./docs/USER-GUIDE.ja.md#32-チケットを開始する) を参照）。
-- **大規模 / epicなリクエスト** は `/dev-workflow:decompose` から開始し、独立した子チケットに分割してから各子チケットでこのフローを実行します。
+- **大規模 / epicなリクエスト** も同じ `/dev-workflow` コマンドで扱います。独立した子チケットに分割し、分割を一度確認した後、各子チケットでこのフローを実行します。
 
 ## 主なコマンド
 
@@ -73,7 +73,6 @@ flowchart LR
 | コマンド | 用途 |
 |---------|------|
 | `/dev-workflow <ticket>` | チケットの開始から完了まで一貫して実行（`:start`） |
-| `/dev-workflow:decompose` | epicや複数パートの要件を子チケットに分割 |
 | `/dev-workflow:learning` | 新しいプロジェクトのドメイン知識をインデックス化 |
 | `/dev-workflow:coaching` | チケット外でビジネスルールを教える・修正する |
 | `/dev-workflow:status` | プロジェクトの準備状態・ゲート・次の推奨ステップを確認 |
@@ -82,7 +81,7 @@ flowchart LR
 ### ステージ単位（手動実行時）
 
 `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` → `:review` / `:fix` → `:test` → `:ship` → `:audit`（および `:check`・`:feedback`）。
-全19コマンドと引数のリファレンス: [docs/USER-GUIDE.ja.md §4](./docs/USER-GUIDE.ja.md#4-コマンド早見表)。
+全18コマンドと引数のリファレンス: [docs/USER-GUIDE.ja.md §4](./docs/USER-GUIDE.ja.md#4-コマンド早見表)。
 
 ## リスクレーンとゲート
 

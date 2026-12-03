@@ -92,7 +92,7 @@ dev-workflow/
 ```
 
 **Stages in `install.sh`:**
-`decompose start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback`
+`start learning coaching spec clarify confirm plan build review fix test check ship audit status clean evolve feedback`
 
 **Host selection:** default is `claude`; shorthand flags are `--claude`, `--cursor`, `--codex`,
 `--agy`, `--all` (the long-form `--host`/`--agent` is also supported). Cursor and Codex receive live

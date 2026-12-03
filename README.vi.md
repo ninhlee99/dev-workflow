@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 - **Sửa lỗi P2 nhỏ (Trivial)** đi thẳng vào `build` (xem tiêu chí tại [USER-GUIDE.vi.md §3.2](./docs/USER-GUIDE.vi.md#32-bắt-đầu-một-ticket)).
-- **Yêu cầu lớn / Epic** bắt đầu bằng `/dev-workflow:decompose` để tách thành các ticket con độc lập rồi chạy luồng này cho từng ticket con.
+- **Yêu cầu lớn / Epic** dùng chung lệnh `/dev-workflow`: tự tách thành ticket con độc lập, hỏi bạn xác nhận việc chia một lần, rồi chạy luồng này cho từng ticket con.
 
 ## Các lệnh chính
 
@@ -73,7 +73,6 @@ flowchart LR
 | Lệnh | Khi nào dùng |
 |------|--------------|
 | `/dev-workflow <ticket>` | Bắt đầu và chạy trọn luồng một ticket (`:start`) |
-| `/dev-workflow:decompose` | Tách epic hoặc yêu cầu nhiều phần thành ticket con |
 | `/dev-workflow:learning` | Nạp domain knowledge cho project mới |
 | `/dev-workflow:coaching` | Dạy hoặc sửa business rule ngoài phạm vi ticket |
 | `/dev-workflow:status` | Xem trạng thái project, gate, và bước tiếp theo |
@@ -82,7 +81,7 @@ flowchart LR
 ### Chạy từng bước (khi cần điều khiển thủ công)
 
 `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` → `:review` / `:fix` → `:test` → `:ship` → `:audit` (cùng `:check` và `:feedback`).
-Xem đầy đủ 19 lệnh và tham số tại [docs/USER-GUIDE.vi.md §4](./docs/USER-GUIDE.vi.md#4-bảng-tra-cứu-nhanh-các-lệnh).
+Xem đầy đủ 18 lệnh và tham số tại [docs/USER-GUIDE.vi.md §4](./docs/USER-GUIDE.vi.md#4-bảng-tra-cứu-nhanh-các-lệnh).
 
 ## Mức độ rủi ro (Risk) & Gate
 

@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 - **Trivial P2 fixes** skip straight to `build` (see [USER-GUIDE §3.2](./docs/USER-GUIDE.md#32-start-a-ticket) for criteria).
-- **Large / epic requests** start with `/dev-workflow:decompose`, which splits the work into isolated child tickets and runs this flow per child.
+- **Large / epic requests** go to the same `/dev-workflow` command: it splits them into isolated child tickets, asks you to confirm the split once, then runs this flow per child.
 
 ## Commands
 
@@ -73,7 +73,6 @@ flowchart LR
 | Command | When to use |
 |---------|-------------|
 | `/dev-workflow <ticket>` | Start and run a ticket end-to-end (`:start`) |
-| `/dev-workflow:decompose` | Split an epic or multi-part request into child tickets |
 | `/dev-workflow:learning` | Index domain knowledge on a new project |
 | `/dev-workflow:coaching` | Teach or correct business rules outside a ticket |
 | `/dev-workflow:status` | Check project readiness, gates, and next recommended step |
@@ -82,7 +81,7 @@ flowchart LR
 ### Stage-by-stage (when running manually)
 
 `:spec` → `:clarify` → `:confirm` → `:plan` → `:build` → `:review` / `:fix` → `:test` → `:ship` → `:audit` (plus `:check` and `:feedback`).
-Full reference for all 19 commands and arguments: [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet).
+Full reference for all 18 commands and arguments: [docs/USER-GUIDE.md §4](./docs/USER-GUIDE.md#4-commands-cheat-sheet).
 
 ## Risk lanes & gates
 
