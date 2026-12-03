@@ -1,11 +1,7 @@
 ---
 name: audit
 description: >-
-  Eight-pair semantic coherence audit after check-gates.sh --min G9 --strict PASS.
-  Cross-checks worklog artifacts against each other (Decision vs Proposal,
-  Rollback vs Migration, etc) — catches content that is structurally valid
-  but logically wrong, which regex/awk gates cannot see. Use before treating
-  ship as final.
+  Cross-check ticket worklog artifacts for logical coherence (8 pairs) after G9 passes, before treating ship as final.
 argument-hint: "<Ticket ID> Run after check --min G9 --strict PASS — cross-check worklog coherence before ship is final"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -14,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:audit
 
 Apply `references/skill-quality.md`; a missing, UNCLEAR, or INCOHERENT pair can never PASS.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Verify the worklog's own claims agree with each other — not a second code review, not a second
 clarify check. Both of those must already have structurally passed.

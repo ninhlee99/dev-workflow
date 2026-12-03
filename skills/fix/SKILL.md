@@ -1,8 +1,7 @@
 ---
 name: fix
 description: >-
-  Triage review findings then fix only justified defects. Skip style,
-  out-of-scope, or suggestions that contradict AC/system. Log in 06c-fix-log.md.
+  Triage review findings and fix only justified defects.
 argument-hint: "<Ticket ID> After review FAIL — triage OPEN findings; fix only FIX decisions"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:fix
 
 Apply `references/skill-quality.md`; every triage decision needs current evidence and an accountable owner.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Remediate code-review findings without cargo-cult patching.
 
@@ -31,7 +28,7 @@ will still fail G7, not silently pass.
 3. **Triage every OPEN finding** before editing code:
    - Read cited `path:line` and surrounding call sites.
    - Decide `FIX` / `SKIP` / `DEFER` using rules in template + below.
-4. Record `git diff --stat` before editing. Apply **only** `FIX` items with the smallest change that removes the defect. Compare `git diff --stat` afterwards: if the fix touches files outside `Owned files`/the finding's location or more than doubles the changed lines, STOP and route back to `:plan`/`:clarify` instead of whack-a-mole patching.
+4. Apply **only** `FIX` items with the smallest change that removes the defect. Then, before committing, run `"$DEV_WORKFLOW_PLUGIN/bin/fix-scope.sh" --base <review base> --review <worklog>/06-review-qa.md` in each touched repo and record its result on the `Scope check:` line of `06c-fix-log.md`. Non-zero exit (files outside the ticket diff/finding locations, or changed lines more than doubled) → STOP and route back to `:plan`/`:clarify` instead of whack-a-mole patching.
 5. Add/adjust test when defect class is `500` / `missing` / `injection` / `case` and no covering test exists, then re-run **impacted regression suite + static checks** (`typecheck` / `lint`) and `bin/diff-hygiene.sh`.
 6. Update `06-review-qa.md`: set finding `Status` cleanly to `FIXED` / `SKIPPED` / `DEFERRED` (keep `Status` unambiguous for `check-gates.sh`; put fix-log reference in `Notes` or an extra `Fix-log` column).
 7. **Do not commit yet** — leave the fix in the working tree so the re-run `:review` judges exactly what will be committed (update the coverage map if tests were added). `:test` step 2 commits once after re-review and syncs **Commit SHA** (and **Multi-repo SHAs**) in `05-impl-log.md`. On P0/P1 findings or pass-2 retries (`Propose → Probe → Compose`), log telemetry (`bin/experience-log.sh record --kind review_fix --project <slug> --ticket <Ticket> --pattern "<defect class>" --gap "<summary>"` — and `--kind fix_loop` on pass >= 2), and propose a 1-line `:coaching` update to project `domain-knowledge/` — never edit plugin skills/gates mid-ticket.

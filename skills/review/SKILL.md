@@ -1,8 +1,7 @@
 ---
 name: review
 description: >-
-  Neutral code review of the diff for 500/missing/injection/case defects,
-  then fill AC How/By evidence. Use /dev-workflow:fix when P0/P1 stay OPEN.
+  Neutral code review of the diff for defects, with AC evidence.
 argument-hint: "<Ticket ID> After build — review diff + fill 06-review-qa.md evidence"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:review
 
 Apply `references/skill-quality.md`; independence means re-deriving conclusions from the diff and contracts.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Verify implementation against requirements **and** review the actual code change (G7).
 

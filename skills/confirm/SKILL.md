@@ -1,9 +1,7 @@
 ---
 name: confirm
 description: >-
-  Summarize decisions, hand user a pre-filled CONFIRM G3 line to send back (only
-  the name left to edit); write INDEX + 03b-human-confirm.md. Never invent the
-  phrase or fill in the name. P0 also CONFIRM G3-PM.
+  Record the human CONFIRM G3 sign-off on decisions; never invents the phrase or name.
 argument-hint: "<Ticket ID> Run after clarify — AI hands you a ready-to-send CONFIRM G3 line"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -12,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:confirm
 
 Apply `references/skill-quality.md`; this stage records decisions but never manufactures or reinterprets them.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 **Risk=P2 fast path**: G3 is soft for P2 (see `references/risk.md`) — a real human `CONFIRM G3:`
 is still the safest evidence, but a genuinely tiny, non-behavioral P2 ticket may skip this stage

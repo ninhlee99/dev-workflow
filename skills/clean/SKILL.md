@@ -1,8 +1,7 @@
 ---
 name: clean
 description: >-
-  After ticket done: archive or purge that ticket worklog only to free memory.
-  Never deletes domain-knowledge or other tickets. Use /dev-workflow:clean.
+  Archive or purge one finished ticket's worklog; never touches domain knowledge or other tickets.
 argument-hint: "<Ticket ID> [--force] [--purge] — archive worklog after ship; --force if G9 incomplete; --purge hard-delete"
 arguments: [ticket_id, flags]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:clean
 
 Apply `references/skill-quality.md`; resolve and print the exact canonical target before mutation.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Free memory after a finished ticket by removing **that ticket’s worklog only**.
 

@@ -1,10 +1,7 @@
 ---
 name: evolve
 description: >-
-  Harness² Level-2 self-improvement loop. Aggregates recurring friction from
-  bin/experience-log.sh across tickets, proposes minimal project or plugin
-  upgrades, proves them with bin/evolve-eval.sh + context budget checks, and
-  composes approved changes cleanly.
+  Improve project rules or this plugin from recurring failure telemetry, eval-gated.
 argument-hint: "[--project <slug> | --plugin] Inspect recurring workflow gaps and evolve rules/skills safely"
 arguments: [scope]
 disable-model-invocation: false

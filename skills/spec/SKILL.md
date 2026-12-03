@@ -1,9 +1,7 @@
 ---
 name: spec
 description: >-
-  Normalize Intent + Spec; set Risk P0/P1/P2. P0 must add 02b-security.md.
-  If Touches UI: fill QA handoff oracle table so independent QA can design
-  test cases from this spec alone.
+  Normalize a ticket's intent and spec, set Risk P0/P1/P2, write testable oracles.
 argument-hint: "[Ticket ID] [ticket URL] [requirements path or paste] — Ticket ID optional, derived if omitted and a worklog is needed"
 arguments: [ticket_id, url_or_path, spec_path]
 disable-model-invocation: false
@@ -12,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:spec
 
 Apply `references/skill-quality.md` and the authoritative `references/stage-contract.md`.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 No Ticket ID given → follow `references/task-isolation.md` "No Ticket ID given": proceed with
 this stage normally; only derive an `adhoc-<slug>` worklog name once a decision actually needs

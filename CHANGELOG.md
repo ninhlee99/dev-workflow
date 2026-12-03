@@ -8,6 +8,17 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `bin/fix-scope.sh`: `:fix` checks its uncommitted delta stays inside the ticket.
+- `check-workspace.sh` W8 warns on closed coaching tickets with no searched-files list.
+- One closing block for standalone stages; under `:start` only the stop point prints it.
+
+### Changed
+
+- Shorter skill/agent descriptions and SessionStart message; responsibility matrix moved to
+  `references/responsibility.md`; the locale rule lives once in `skill-quality.md`.
+
 ### Fixed
 
 - Plugin agents declare Claude Code tool names; the Antigravity bundle translates them at build time.

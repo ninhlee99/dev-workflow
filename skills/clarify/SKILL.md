@@ -1,8 +1,7 @@
 ---
 name: clarify
 description: >-
-  Diff new spec vs running business; ask a short numbered list of open questions;
-  user answers free-text in one message, AI matches answers to claims itself.
+  Diff a new spec against running business behavior and ask the open questions once.
 argument-hint: "[Ticket ID] [free-text answers when resuming] — find open questions against existing business; record decisions in the worklog. Ticket ID optional, derived if omitted"
 arguments: [ticket_id, confirm_text]
 disable-model-invocation: false

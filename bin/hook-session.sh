@@ -62,7 +62,7 @@ if [[ -x "$PLUGIN_DIR/bin/experience-log.sh" ]]; then
   fi
 fi
 
-msg="dev-workflow Harness² agent is active (Level-1 Propose->Probe->Compose, 5-pillar anti-drift guardrails, parallel wave mini-tasks + independent peer review via bin/mini-task.sh, DEV_WORKFLOW_TELEMETRY=1). Manual /dev-workflow:<stage> skills remain on-demand.${nudge}"
+msg="dev-workflow Harness² agent is active: use /dev-workflow for ticket work; never invent PASS or confirm phrases.${nudge}"
 if [[ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_CODE:-}${CLAUDE_PROJECT_DIR:-}" ]] || grep -q '"hook_event_name"' <<<"${payload:-}"; then
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":%s}}\n' "$(_dw_json_escape "$msg")"
 else

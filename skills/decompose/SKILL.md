@@ -1,10 +1,7 @@
 ---
 name: decompose
 description: >-
-  Split one large/epic request into isolated child tickets before any of them
-  enters the pipeline. Surfaces every risk, dependency, and open question up
-  front in one pass so the user confirms once, not once per child ticket.
-  Use /dev-workflow:decompose. Never runs :spec/:clarify itself.
+  Split an epic into child tickets with risks, dependencies and one confirm, before any child starts.
 argument-hint: "<epic description or path> — analyze scope, propose child tickets + dependencies + risks, wait for one confirm before any child worklog opens"
 arguments: [epic_description]
 disable-model-invocation: false
@@ -15,8 +12,6 @@ disable-model-invocation: false
 Apply `references/skill-quality.md`. This stage owns **splitting decisions and
 the up-front risk/question map**; it does not own any child ticket's spec,
 clarify, or code.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 ## When to run this
 

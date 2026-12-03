@@ -1,8 +1,7 @@
 ---
 name: ship
 description: >-
-  Fill G9 ship safety (migration/flag/canary/soak/on-call/SLO/rollback).
-  Run check --min G9 --strict before merge. Never push unless asked.
+  Fill G9 ship safety (migration, flag, canary, rollback) before merge.
 argument-hint: "<Ticket ID> Run after test — fill 07-ship and check --min G9 --strict"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:ship
 
 Apply `references/skill-quality.md`; this stage owns deployment-specific safety, not generic N/A ceremony.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 1. Require G8 PASS.
 2. **Self-analyzed chain check.** Re-check `02-spec.md`, `03-clarify-report.md`, `04-plan.md` for

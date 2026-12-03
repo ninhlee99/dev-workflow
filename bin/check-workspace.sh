@@ -147,6 +147,25 @@ if [[ -d "${HOME_P}/worklogs" ]]; then
   fi
 fi
 
+# W8 warn: a CLOSED coaching ticket must show what its conflict check searched.
+unsearched=()
+shopt -s nullglob
+for f in "${HOME_P}/domain-knowledge/coaching-tickets"/*.md; do
+  grep -qE 'Status:(\*\*)?[[:space:]]*CLOSED' "$f" || continue
+  # The Conflict check bullet plus its indented continuation lines.
+  check="$(awk '/Conflict check:/{on=1; print; next} on && /^[[:space:]]+[^[:space:]-]/{print; next} {on=0}' "$f" |
+    tr '\n' ' ' | sed -E 's/^.*Conflict check:(\*\*)?[[:space:]]*//')"
+  if [[ "$check" == found* ]]; then continue; fi
+  if [[ "$check" != \[* ]] && grep -qE 'searched.*([A-Za-z0-9_-]+\.md|[A-Za-z0-9_-]+/)' <<<"$check"; then continue; fi
+  unsearched+=("$(basename "$f")")
+done
+shopt -u nullglob
+if [[ "${#unsearched[@]}" -gt 0 ]]; then
+  warn W8 "closed coaching ticket(s) without a searched-files list on Conflict check: ${unsearched[*]}"
+else
+  pass W8 "coaching conflict checks list searched files (or none closed)"
+fi
+
 if [[ $FAILS -gt 0 ]]; then
   echo "RESULT: FAIL (${FAILS} fail, ${WARNS} warn)"
   exit 1

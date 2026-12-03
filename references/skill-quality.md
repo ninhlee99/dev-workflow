@@ -1,6 +1,7 @@
 # Skill quality contract (minimum 9/10 bar)
 
-Every `/dev-workflow:*` skill must apply this contract. A concise artifact is acceptable; an
+Every `/dev-workflow:*` skill must apply this contract and `references/locale.md` (auto-detect and
+record `Chat locale` on the first workspace command). A concise artifact is acceptable; an
 unsupported conclusion is not.
 
 ## Truth labels
@@ -25,10 +26,24 @@ decision is needed. Sensitive values must be redacted without hiding the fact be
 
 ## Responsibility and handoff
 
+Own only your declared output; never absorb or overrule another stage (unclear ownership:
+`references/responsibility.md`).
+
 Each skill owns only its declared output and may not repair an upstream artifact silently. On an
 upstream defect, report `owner stage → broken claim → evidence → required next command` and stop.
-Every completed stage prints: verdict, uncovered/uncertain items, artifacts changed, checker/test
-actually run, and exactly one next command. A PASS without its required evidence is dishonest.
+A stage run on its own ends with this block (chat language; keywords English), omitting empty lines. A
+multi-gate stage lists each gate on line 1 (`clarify <T>: G2 PASS · G5 FAIL`). Under `:start`, each
+stage prints one transition line and only the stop point prints the full block.
+
+```
+<stage> <Ticket>: PASS | FAIL — <one line why>
+Open: <uncovered / uncertain items>
+Changed: <artifacts>
+Checked: <command → exit code>
+Next: <exactly one command>
+```
+
+A PASS without its required evidence is dishonest.
 
 ## Investigation discipline
 
@@ -90,26 +105,3 @@ below; do not average a weak dimension away:
 Record deficiencies rather than awarding yourself a numeric PASS. Numbers are for an independent
 reviewer; the skill's job is to produce auditable evidence.
 
-## Responsibility matrix
-
-| Skill | Owns | Explicitly does not own |
-|---|---|---|
-| decompose | epic split decision, dependency map, one epic-level confirm | any child's spec/clarify/code; lowering a child's Risk lane |
-| learning | evidence-backed project knowledge bootstrap | ticket requirements or production edits |
-| coaching | confirmed knowledge delta + impact list + changelog | silently rewriting active ticket decisions |
-| spec | typed/risked requirement model and testable oracles | deciding unresolved business conflicts |
-| clarify | type-specific current-vs-intended analysis and decision questions | implementation or invented decisions |
-| confirm | provenance of exact authorized human decisions | judging or fabricating those decisions |
-| plan | executable, traceable implementation/test tasks | coding or expanding confirmed scope |
-| build | scoped RED→GREEN implementation evidence | changing AC to fit code |
-| review | independent diff/contract defect analysis | fixing findings or style policing |
-| fix | evidence-based finding triage and narrow remediation | bulk cleanup or suppressing valid P0/P1 risk |
-| test | execution evidence for every planned/coverage command | treating logs or filenames as assertions |
-| check | deterministic structural/provenance enforcement | semantic judgment |
-| ship | deployment-specific safety and rollback readiness | push/merge/deploy without authority |
-| audit | cross-artifact semantic coherence | redoing review/clarify or passing unresolved pairs |
-| status | read-only truthful state and next action | mutation or optimistic gate inference |
-| clean | recoverable removal of one resolved worklog | domain knowledge, repos, or unrelated tickets |
-| start | one analysis pass + sequencing + stop-point count across stages | any owning stage's verdict, evidence bar, or gate requirement; doing every stage itself or bypassing a refusal |
-| evolve | Harness² telemetry synthesis, eval-gated skill/rule upgrades | weakening G0–G9/AUDIT gates or self-approving plugin mutations without `EVOLVE CONFIRM:` |
-| feedback | confirmed dev-workflow defect reports filed as GitHub issue(s) | fixing the underlying skill or filing target-product bugs |

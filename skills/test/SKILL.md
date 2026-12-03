@@ -1,8 +1,7 @@
 ---
 name: test
 description: >-
-  Run tests; record machine evidence. Under --strict/P0, checker verifies
-  SHA vs git HEAD and junit file contents.
+  Run tests and record machine evidence for G8.
 argument-hint: "<Ticket ID> Run after review — fill 06b-test-evidence.md"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:test
 
 Apply `references/skill-quality.md`; filenames and logs count only when tied to executed assertions.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 1. Refuse if `06-review-qa.md` still has P0/P1 Status=`OPEN` — run `/dev-workflow:fix` first. Never patch production code inside `:test`; if a test fails, stop and route to `:fix` or `:build`.
 2. Commit any remaining changes (including `:fix` work that `:review` has re-verified) cleanly — under `--strict`, dirty files fail SHA verification — then sync **Commit SHA** in `05-impl-log.md` to `git rev-parse HEAD` and fill `06b-test-evidence.md` (output + SHA + CI URL or junit path).

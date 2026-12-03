@@ -1,10 +1,7 @@
 ---
 name: builder
 description: >-
-  Parallel mini-task Builder subagent for dev-workflow. Implements one atomic
-  MT-xxx slice strictly inside Owned files with 4-axis TDD, coordinates live
-  with sibling Wave peers and Peer Reviewer via send_message, and writes packet
-  evidence.
+  dev-workflow parallel Builder: one atomic mini-task inside its Owned files, TDD.
 tools: Read, Edit, Write, Bash, SendMessage
 ---
 

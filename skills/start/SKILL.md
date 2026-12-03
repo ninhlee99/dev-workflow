@@ -1,10 +1,7 @@
 ---
 name: start
 description: >-
-  Default entry point. One deep analysis pass, one collapsed confirm, then
-  continuous dispatch through the pipeline to the first genuine stop (a
-  P0/P1 finding, an unresolved clarify claim, or ship/audit — always manual).
-  Use /dev-workflow.
+  Default entry point (/dev-workflow): analyze once, ask once, run to the first real stop.
 argument-hint: "[Ticket ID] [ticket URL] [spec path or paste] — analyze once, ask once, then run to the first real stop; Ticket ID optional, derived if omitted"
 arguments: [ticket_id, url_or_path, extra]
 disable-model-invocation: false

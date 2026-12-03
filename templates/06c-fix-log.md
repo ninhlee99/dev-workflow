@@ -40,6 +40,8 @@ For each OPEN finding from review. Status after triage: `FIX` | `SKIP` | `DEFER`
 
 ## Result
 
+- **Scope check:** `bin/fix-scope.sh` exit … (ticket_lines=… fix_lines=…)
+
 ☐ All FIX items done + related tests green  
 ☐ Blocked — list remaining P0/P1  
 

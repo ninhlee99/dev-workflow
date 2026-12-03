@@ -1,9 +1,7 @@
 ---
 name: feedback
 description: >-
-  User reports a bug/pain point about dev-workflow itself while using it.
-  Aggregates issues raised, dedupes, and files GitHub issue(s) via gh, then
-  reports back URL(s). Use /dev-workflow:feedback.
+  File a bug or pain point about dev-workflow itself as a GitHub issue.
 argument-hint: "[free text] — describe what went wrong; omit to aggregate what was already raised this session"
 arguments: [description]
 disable-model-invocation: false
@@ -13,8 +11,6 @@ disable-model-invocation: false
 
 Apply `references/skill-quality.md`; this stage owns filed GitHub issue(s) for confirmed
 dev-workflow defects and its report-back, not fixing the underlying skill.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Use when user complains about dev-workflow's own behavior (a skill, gate, or generated artifact) —
 not the target product the ticket is building. Read `references/feedback.md`.

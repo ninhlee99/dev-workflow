@@ -1860,7 +1860,7 @@ r7_ask "R38 a thousand add paths are still scanned" "git add $many_paths new.js 
 printf 'k=%s\n' "$key" >"$R7/repo/other.js"
 r7_quiet "R39 many paths do not widen the scan to files left out" "git add $many_paths && git commit -m x" "git add -u $many_paths && git commit -m x"
 rm "$R7/repo/new.js" "$R7/repo/other.js"
-tl="$(bash -c 'eval "$(sed -n "/^_time_left()/,/^}/p" "$1")"; SECONDS=0; a=$(_time_left 8); SECONDS=17; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
+tl="$(bash -c 'eval "$(sed -n "/^_time_left()/,/^}/p" "$1")"; unset SECONDS; SECONDS=0; a=$(_time_left 8); SECONDS=17; b=$(_time_left 8); SECONDS=40; c=$(_time_left 8); echo "$a $b $c"' _ "$ROOT/bin/hook-guard.sh")"
 [[ "$tl" == "8 3 1" ]] && ok "R30 bounded steps shrink to the hook budget" || bad "R30 bounded steps shrink to the hook budget: $tl"
 git -C "$R7/repo" reset -q; printf 'k=%s\n' "$key" >>"$R7/repo/app.js"
 r7_ask "R40 an exclude from one add does not hide a later add" "git add -A -- . ':!app.js' && git commit -m a && git add app.js && git commit -m b" "git add -A -- . ':(exclude)app.js'; git add app.js; git commit -m b"
@@ -1879,6 +1879,38 @@ rm "$R7/repo/new.js"
 el="$(bash -c 'source "$1"; sleep() { command sleep 0.6; }; slow() { command sleep 20; }; SECONDS=0; dw_run_bounded 2 slow; echo "$? $SECONDS"' _ "$ROOT/bin/lib/bounded.sh" 2>/dev/null || true)"
 [[ "${el%% *}" == 124 && "${el##* }" -le 4 ]] && ok "R43 the time limit holds when each poll is slow" || bad "R43 time limit by wall clock: rc/seconds=$el"
 rm -rf "$R7"
+
+
+# --- fix-scope.sh and check-workspace W8 ---
+FS="$(mktemp -d)"; fsg() { git -C "$FS/r" -c user.email=a@b -c user.name=a "$@"; }
+mkdir -p "$FS/r/tests"; git -C "$FS/r" init -q
+printf 'a\n' >"$FS/r/a.js"; printf 'o\n' >"$FS/r/other.js"; fsg add -A; fsg commit -qm base; fs_base="$(fsg rev-parse HEAD)"
+printf 'a\nb\nc\nd\ne\n' >"$FS/r/a.js"; fsg commit -qam ticket
+fs_run() { (cd "$FS/r" && "$ROOT/bin/fix-scope.sh" --base "$fs_base" "$@" >/dev/null 2>&1); echo $?; }
+printf 'a\nB\nc\nd\ne\n' >"$FS/r/a.js"; printf '1\n2\n3\n4\n5\n' >"$FS/r/tests/a.test.js"
+[[ "$(fs_run)" == 0 ]] && ok "fix-scope passes a narrow fix with a new test" || bad "fix-scope passes a narrow fix with a new test"
+printf 'x\n' >"$FS/r/other.js"
+[[ "$(fs_run)" == 1 ]] && ok "fix-scope fails a file outside the ticket" || bad "fix-scope fails a file outside the ticket"
+printf -- '| R-01 | P1 | other.js:1 |\n' >"$FS/review.md"
+[[ "$(fs_run --review "$FS/review.md")" == 0 ]] && ok "fix-scope allows a finding location" || bad "fix-scope allows a finding location"
+fsg checkout -q other.js; printf 'a\nB\nC\nD\nE\nf\ng\n' >"$FS/r/a.js"
+[[ "$(fs_run)" == 1 ]] && ok "fix-scope fails a fix larger than the ticket" || bad "fix-scope fails a fix larger than the ticket"
+fsg checkout -q a.js; mkdir -p "$FS/r/worklogs/T"; printf 'log\n' >"$FS/r/worklogs/T/06c-fix-log.md"
+[[ "$(fs_run)" == 0 ]] && ok "fix-scope ignores an in-repo worklog" || bad "fix-scope ignores an in-repo worklog"
+[[ "$(fs_run --base nope)" == 2 ]] && ok "fix-scope rejects an unknown base" || bad "fix-scope rejects an unknown base"
+W8="$FS/ws/demo"; mkdir -p "$W8/domain-knowledge/coaching-tickets" "$W8/worklogs"
+printf -- '- **Slug:** demo\n' >"$W8/PROJECT.md"; : >"$W8/domain-knowledge/INDEX.md"
+w8() { DEV_WORKFLOW_WORKSPACES_ROOT="$FS/ws" DEV_WORKFLOW_PLUGIN="$ROOT" "$ROOT/bin/check-workspace.sh" demo 2>&1 || true; }
+w8t="$W8/domain-knowledge/coaching-tickets/001-x.md"
+printf -- '- **Status:** CLOSED\n- **Conflict check:** none found — searched:\n  business.md:1-80\n' >"$w8t"
+grep -q '^PASS  W8' <<<"$(w8)" && ok "W8 accepts a searched-files list" || bad "W8 accepts a searched-files list"
+printf -- '- **Status:** CLOSED\n- **Conflict check:** none found\n' >"$w8t"
+grep -q '^WARN  W8' <<<"$(w8)" && ok "W8 warns on a bare none found" || bad "W8 warns on a bare none found"
+rm -rf "$FS"
+
+# Skill and agent descriptions are loaded into every session: keep them within a byte ceiling.
+desc_bytes="$(for f in "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md; do awk '/^---$/{n++; next} n==1{ if (/^[a-zA-Z-]+:/) p=/^description:/; if(p) print }' "$f"; done | wc -c | tr -d ' ')"
+[[ "$desc_bytes" -le 2600 ]] && ok "always-loaded descriptions stay within 2600 bytes" || bad "always-loaded descriptions are $desc_bytes bytes (ceiling 2600)"
 
 printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

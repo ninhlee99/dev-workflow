@@ -1,8 +1,7 @@
 ---
 name: status
 description: >-
-  Show domain-knowledge freshness, workspaces learning progress, and ticket
-  worklog gates; suggest next /dev-workflow:* command.
+  Show knowledge freshness and ticket gate progress, and suggest the next command.
 argument-hint: "<Ticket ID?> Leave empty for domain-knowledge only; with ticket also show gate progress and next subcommand"
 arguments: [ticket_id]
 disable-model-invocation: false
@@ -11,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:status
 
 Apply `references/skill-quality.md`; status is read-only and separates structural, semantic, and human-final state.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Show concise knowledge and gate progress.
 Read `references/workflow.md`, `references/project-root.md`, `references/locale.md`, `references/workspace-health.md`.

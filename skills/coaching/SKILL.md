@@ -1,9 +1,7 @@
 ---
 name: coaching
 description: >-
-  User coaches AI on new/changed business, corrects wrong understanding, or answers
-  a coaching ticket :learning opened. Updates domain-knowledge + changelog.
-  Bootstrap empty system → :learning.
+  Teach or correct business knowledge, or answer an open coaching ticket (empty knowledge → :learning).
 argument-hint: "<topic or coaching-ticket id> [answer text] — teach/correct AI, or answer an open coaching ticket"
 arguments: [topic_or_ticket_id, answer_text]
 disable-model-invocation: false
@@ -12,8 +10,6 @@ disable-model-invocation: false
 # /dev-workflow:coaching
 
 Apply `references/skill-quality.md`; this stage owns a confirmed knowledge delta and its impact list.
-
-Apply `references/locale.md` (auto-detect and record `Chat locale` on first workspace command).
 
 Use when user corrects or changes business rules, or answers a coaching ticket `:learning` opened.
 Read `references/project-root.md` and `references/coaching.md` (defines Path A — ticket answer —
@@ -30,7 +26,7 @@ search the files a contradiction would actually live in: the ticket's `Target` f
 cross-cutting rule often lives in both), and `glossary.md` for the same term under a different
 name. Record what you searched in the ticket's `Resolution` → `Conflict check:` line —
 `none found — searched business.md:1-80, domains/billing.md (no match)`, not a bare `none found`
-with no trail. A `Conflict check` with no searched-files list is not a completed check; treat it as
+with no trail. A `Conflict check` with no searched-files list is not a completed check; `bin/check-workspace.sh` W8 warns on it; treat it as
 still unclear and fall through to the diff-don't-overwrite step rather than self-closing on it.
 
 **Path B (freeform or post-fix/audit trap):** resolve workspace, diff current knowledge vs new

@@ -1,7 +1,7 @@
 ---
 name: check
 description: >-
-  Run deterministic structural gates G0–G9 or AUDIT. Supports --strict, --verify-net, and JSON.
+  Run deterministic structural gates G0–G9 / AUDIT (--strict, --verify-net, --json).
 argument-hint: "<Ticket ID> [slug?] [G8|G9?] — never invent PASS"
 arguments: [ticket_id, project_slug, min_gate]
 disable-model-invocation: false

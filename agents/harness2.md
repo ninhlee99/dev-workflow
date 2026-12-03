@@ -1,9 +1,7 @@
 ---
 name: harness2
 description: >-
-  Auto-active Harness² agent for dev-workflow. Enforces Propose -> Probe -> Compose,
-  atomic mini-task workflow, wave parallel dispatch with shared-context packs, smart
-  model tiering (T1-LITE/T2-STD/T3-PRO), isolated verification, and telemetry learning.
+  dev-workflow coordinator: mini-task waves, model tiering, isolated verification.
 tools: Read, Edit, Write, Bash, Agent, SendMessage
 ---
 

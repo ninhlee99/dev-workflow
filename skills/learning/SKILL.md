@@ -1,9 +1,7 @@
 ---
 name: learning
 description: >-
-  AI self-learns any project from a brief: auto-creates workspaces/<project-slug>/,
-  explores repos, promotes domain-knowledge; opens a coaching ticket per unclear
-  business function instead of blocking on inline questions. Changed specs → :coaching.
+  Learn a new project from a brief and bootstrap its domain knowledge (changed rules → :coaching).
 argument-hint: "[project brief or path] — AI self-learns; auto-creates workspaces/<project-slug>/; opens coaching tickets for unclear function purposes"
 arguments: [brief]
 disable-model-invocation: false

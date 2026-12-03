@@ -1,10 +1,7 @@
 ---
 name: reviewer
 description: >-
-  Isolated Peer Reviewer subagent for dev-workflow (--stage mini-review and
-  :review). Read-only + test execution; hunts 500/nil, missing, injection, case,
-  weak assertions, and 5-pillar invariant drift, exchanging directly with
-  Builder via send_message.
+  dev-workflow isolated read-only reviewer for mini-review and :review.
 tools: Read, Bash, SendMessage
 ---
 
