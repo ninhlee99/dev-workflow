@@ -13,6 +13,8 @@ source "$SCRIPT_DIR/lib/json.sh"
 source "$SCRIPT_DIR/lib/trivial.sh"
 # shellcheck source=lib/bounded.sh
 source "$SCRIPT_DIR/lib/bounded.sh"
+# shellcheck source=lib/session.sh
+source "$SCRIPT_DIR/lib/session.sh"
 
 allow_stop() { printf '{}\n'; exit 0; }
 
@@ -30,6 +32,23 @@ reason="$(_dw_json_first_str "$payload" "terminationReason")"
 cwd="$(_dw_json_first_str "$payload" "cwd")"
 if [[ -n "$cwd" && -d "$cwd" ]]; then
   cd "$cwd"
+fi
+
+# Only the session that used dev-workflow is reminded, and only about its own edits.
+session=0; dw_session_state "$payload" || session=$?
+[[ "$session" -ne 1 ]] || allow_stop
+if [[ "$session" -eq 0 ]]; then
+  top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ -n "$top" ]] || allow_stop
+  own_dirty=0
+  while IFS= read -r f; do
+    dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || continue
+    [[ "$dir/" == "$top/"* ]] || continue
+    grep -qE '/(worklogs|\.workspaces|\.experience)/' <<<"$dir/" && continue
+    # git -C the file's own folder so submodule files are seen too.
+    [[ -n "$(git -C "$dir" status --porcelain --untracked-files=all -- "$dir/$(basename "$f")" 2>/dev/null)" ]] && { own_dirty=1; break; }
+  done < <(dw_session_edits "$payload")
+  [[ "$own_dirty" -eq 1 ]] || allow_stop
 fi
 
 dirty="$(git status --porcelain --untracked-files=normal 2>/dev/null | grep -vE '^.{2}[[:space:]]+(.*/)?(worklogs|\.workspaces|\.experience|hosts/antigravity)/' || true)"

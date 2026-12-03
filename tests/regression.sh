@@ -1926,5 +1926,47 @@ dangling=""
 for r in $(grep -ohE 'references/[a-z0-9-]+\.md' "$ROOT"/skills/*/SKILL.md "$ROOT"/references/*.md "$ROOT"/rules/*.md "$ROOT"/agents/*.md | sort -u); do [[ -f "$ROOT/$r" ]] || dangling+=" $r"; done
 [[ -z "$dangling" ]] && ok "every referenced references/*.md exists" || bad "missing references:$dangling"
 
-printf 'RESULT: %s passed, %s failed\n\' "$PASS" "$FAIL"
+# --- hooks are scoped to the session that used dev-workflow ---
+SS="$(mktemp -d)"; SS="$(cd "$SS" && pwd -P)"
+mkdir -p "$SS/ws/demo/worklogs/AB-1" "$SS/repo" "$SS/t/skill/subagents" "$SS/t/sub/subagents"
+ssg() { git -C "$SS/repo" -c user.email=a@b -c user.name=a "$@"; }
+git -C "$SS/repo" init -q; : >"$SS/repo/mine.js"; : >"$SS/repo/other.js"; ssg add -A; ssg commit -qm i; ssg checkout -qb feat/AB-1
+printf '## Repos\n| Repo slug | Path |\n|---|---|\n| repo | %s |\n' "$SS/repo" >"$SS/ws/demo/PROJECT.md"
+printf -- '- **Risk:** ☑ P1\n' >"$SS/ws/demo/worklogs/AB-1/INDEX.md"
+printf 'x\n' >"$SS/repo/mine.js"; printf 'x\n' >"$SS/repo/other.js"
+slash='{"type":"user","message":{"role":"user","content":"<command-message>dev-workflow:build</command-message>"}}'
+tool='{"type":"assistant","content":[{"type":"tool_use","name":"Skill","input":{"skill":"dev-workflow:plan"}}]}'
+edit() { printf '{"type":"tool_use","name":"Edit","input":{"replace_all":false,"file_path":"%s","old_string":"a"}}\n' "$1"; }
+printf '%s\n' '{"type":"user","message":{"content":"hi"}}' '{"content":"quoted \"content\":\"<command-message>dev-workflow:build"}' >"$SS/t/none.jsonl"
+{ echo "$slash"; edit "$SS/repo/mine.js"; } >"$SS/t/edit.jsonl"
+echo "$tool" >"$SS/t/read.jsonl"
+{ echo "$slash"; edit "$SS/repo/clean.js"; } >"$SS/t/cleanfile.jsonl"
+echo "$slash" >"$SS/t/sub.jsonl"; edit "$SS/repo/mine.js" >"$SS/t/sub/subagents/a.jsonl"
+ss_stop() { printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"%s"%s}' "$SS/repo" "$1" |
+  DEV_WORKFLOW_WORKSPACES_ROOT="$SS/ws" bash "$ROOT/bin/hook-stop.sh"; }
+tp() { printf ',"transcript_path":"%s"' "$SS/t/$1.jsonl"; }
+ss_expect() { local label="$1" want="$2" got="$3"; if [[ "$got" == *"$want"* ]]; then ok "$label"; else bad "$label: $got"; fi; }
+ss_expect "session: stop without transcript keeps blocking" '"block"' "$(ss_stop '')"
+ss_expect "session: stop quiet without a skill" '{}' "$(ss_stop "$(tp none)")"
+ss_expect "session: stop blocks its own dirty edit" '"block"' "$(ss_stop "$(tp edit)")"
+ss_expect "session: stop quiet for a skill with no code edit" '{}' "$(ss_stop "$(tp read)")"
+ss_expect "session: stop quiet when only others' files are dirty" '{}' "$(ss_stop "$(tp cleanfile)")"
+ss_expect "session: stop sees subagent edits" '"block"' "$(ss_stop "$(tp sub)")"
+ss_guard() { printf '{"hook_event_name":"PreToolUse","tool_input":{"command":"git add -A && git commit -m x"},"cwd":"%s"%s}' "$SS/repo" "$1" |
+  DEV_WORKFLOW_WORKSPACES_ROOT="$SS/ws" bash "$ROOT/bin/hook-guard.sh"; }
+ss_expect "session: guard quiet without a skill" '{}' "$(ss_guard "$(tp none)")"
+ss_expect "session: guard asks with a skill" '"ask"' "$(ss_guard "$(tp read)")"
+ss_expect "session: guard asks without a transcript" '"ask"' "$(ss_guard '')"
+ss_expect "session: start silent for a new session" '{}' "$(printf '{"hook_event_name":"SessionStart","cwd":"%s"%s}' "$SS/repo" "$(tp missing)" | DEV_WORKFLOW_HARNESS_ALWAYS=1 bash "$ROOT/bin/hook-session.sh")"
+for s in status check feedback clean learning coaching; do
+  printf '{"type":"assistant","content":[{"type":"tool_use","name":"Skill","input":{"skill":"dev-workflow:%s"}}]}\n{"type":"user","message":{"content":"<command-message>dev-workflow:%s</command-message>"}}\n' "$s" "$s" >"$SS/t/ro.jsonl"
+  ss_expect "session: $s does not arm the commit guard" '{}' "$(ss_guard "$(tp ro)")"
+done
+printf '{"message":{"content":"<command-message>dev-workflow</command-message>"}}\n' >"$SS/t/bare.jsonl"
+ss_expect "session: bare /dev-workflow arms the guard" '"ask"' "$(ss_guard "$(tp bare)")"
+cat "$SS/t/ro.jsonl" "$SS/t/bare.jsonl" >"$SS/t/both.jsonl"
+ss_expect "session: a later delivery skill arms the guard" '"ask"' "$(ss_guard "$(tp both)")"
+rm -rf "$SS"
+
+printf 'RESULT: %s passed, %s failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

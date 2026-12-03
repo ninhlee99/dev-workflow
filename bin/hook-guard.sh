@@ -15,6 +15,8 @@ source "$SCRIPT_DIR/lib/trivial.sh"
 source "$SCRIPT_DIR/lib/secrets.sh"
 # shellcheck source=lib/bounded.sh
 source "$SCRIPT_DIR/lib/bounded.sh"
+# shellcheck source=lib/session.sh
+source "$SCRIPT_DIR/lib/session.sh"
 
 payload="$(cat || true)"
 
@@ -47,6 +49,9 @@ ask_out() {
 # nothing to guard.
 # Quotes/backslashes are dropped first so g''it or g\it do not slip past.
 LC_ALL=C grep -qi git < <(LC_ALL=C tr -d "\"'\\\\" <<<"$payload") || allow_out
+# Guard only sessions that used dev-workflow (hosts without a transcript keep the guard).
+session=0; dw_session_state "$payload" || session=$?
+[[ "$session" -ne 1 ]] || allow_out
 
 # Oversized payloads would outlast the hook timeout in the awk parsers (and a timeout
 # lets the command through), so they get a linear, deliberately coarse scan instead.

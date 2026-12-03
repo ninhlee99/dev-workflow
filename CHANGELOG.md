@@ -21,6 +21,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Hooks act only in a session that invoked a dev-workflow skill doing ticket or code work (not
+  `status`, `check`, `feedback`, `clean`, `learning`, `coaching`); the `Stop` reminder also needs an
+  uncommitted file that session edited. Hosts that send no transcript behave as before.
 - Routing is one table in `risk.md`; a non-P0 Refactor now goes straight to `:build` without an offer.
 - Shorter skill/agent descriptions and SessionStart message; responsibility matrix moved to
   `references/responsibility.md`; the locale rule lives once in `skill-quality.md`.

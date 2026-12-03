@@ -8,6 +8,8 @@ PLUGIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/resolve-paths.sh"
 # shellcheck source=lib/json.sh
 source "$SCRIPT_DIR/lib/json.sh"
+# shellcheck source=lib/session.sh
+source "$SCRIPT_DIR/lib/session.sh"
 
 payload="$(cat || true)"
 cwd=""
@@ -42,6 +44,13 @@ _dw_session_in_workflow() {
   return 1
 }
 if ! _dw_session_in_workflow; then
+  printf '{}\n'
+  exit 0
+fi
+
+# A new session has not used dev-workflow yet: stay silent (resumed ones are re-announced).
+session=0; dw_session_state "$payload" || session=$?
+if [[ "$session" -eq 1 ]]; then
   printf '{}\n'
   exit 0
 fi
